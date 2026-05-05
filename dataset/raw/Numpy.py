@@ -1,0 +1,1 @@
+print("Tao là vua tuất Thái Bình")
