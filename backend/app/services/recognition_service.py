@@ -1,66 +1,104 @@
-from __future__ import annotations
+# backend/app/services/recognition_service.py
 
-from base64 import b64decode
+from app.core.face_detector import face_detector
+from app.core.face_embedder import face_embedder
+from app.core.face_matcher import face_matcher, MatchResult
+from app.core.liveness import liveness_detector
+from app.services.log_service import log_service
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
-
-import numpy as np
-from app.core.face_detector import FaceDetector
 
 
 @dataclass
-class FaceResult:
-    x: int
-    y: int
-    w: int
-    h: int
-    name: str
+class RecognitionResult:
+    success: bool
+    matched: bool
+    person_id: str | None
+    name: str | None
     confidence: float
+    bbox: dict
+    is_live: bool
+    message: str
+    access_granted: bool
 
 
 class RecognitionService:
-    def __init__(self) -> None:
-        self.detector = FaceDetector()
 
-    def process_base64_frame(self, frame_base64: str) -> dict[str, Any]:
-        frame = self._decode_frame(frame_base64)
-        if frame is None:
-            return {"type": "recognition", "faces": [], "timestamp": self._now_iso()}
+    def recognize(
+        self,
+        image_bytes: bytes,
+        camera_id: str = "default",
+        db = None
+    ) -> RecognitionResult:
+        """
+        Luồng nhận diện:
+        1. Detect khuôn mặt
+        2. Kiểm tra liveness
+        3. Trích embedding
+        4. So khớp trong Qdrant
+        5. Ghi log
+        """
 
-        detected_faces = self.detector.detect(frame)
-
-        faces = [
-            FaceResult(
-                x=int(x),
-                y=int(y),
-                w=int(w),
-                h=int(h),
-                name="Unknown",
+        # ── 1. Detect ──
+        detected = face_detector.detect_from_bytes(image_bytes)
+        if detected is None:
+            return RecognitionResult(
+                success=False,
+                matched=False,
+                person_id=None,
+                name=None,
                 confidence=0.0,
+                bbox={},
+                is_live=False,
+                message="Không phát hiện khuôn mặt",
+                access_granted=False
             )
-            for (x, y, w, h) in detected_faces
-        ]
 
-        # TODO: inject face embedding + matching + MySQL logging here.
-        return {
-            "type": "recognition",
-            "faces": [face.__dict__ for face in faces],
-            "timestamp": self._now_iso(),
-        }
+        # ── 2. Liveness check ──
+        liveness = liveness_detector.check(detected.face_array)
+        if not liveness.is_live:
+            return RecognitionResult(
+                success=False,
+                matched=False,
+                person_id=None,
+                name=None,
+                confidence=0.0,
+                bbox=detected.bbox,
+                is_live=False,
+                message=liveness.message,
+                access_granted=False
+            )
 
-    @staticmethod
-    def _decode_frame(frame_base64: str) -> np.ndarray | None:
-        try:
-            if "," in frame_base64:
-                frame_base64 = frame_base64.split(",", 1)[1]
-            image_bytes = b64decode(frame_base64)
-            np_buffer = np.frombuffer(image_bytes, dtype=np.uint8)
-            frame = cv2.imdecode(np_buffer, cv2.IMREAD_COLOR)
-            return frame
-        except Exception:
-            return None
+        # ── 3. Embedding ──
+        embedding = face_embedder.get_embedding(detected.face_array)
 
-    @staticmethod
-    def _now_iso() -> str:
-        return datetime.utcnow().isoformat() + "Z"
+        # ── 4. Match ──
+        match: MatchResult = face_matcher.match(embedding)
+
+        access_granted = match.matched and liveness.is_live
+
+        # ── 5. Ghi log (background) ──
+        if db:
+            log_service.save_log(
+                db=db,
+                person_id=match.person_id,
+                recognized=match.matched,
+                confidence=match.confidence,
+                image_bytes=image_bytes,
+                camera_id=camera_id,
+                access_granted=access_granted
+            )
+
+        return RecognitionResult(
+            success=True,
+            matched=match.matched,
+            person_id=match.person_id,
+            name=match.name,
+            confidence=match.confidence,
+            bbox=detected.bbox,
+            is_live=liveness.is_live,
+            message=match.message,
+            access_granted=access_granted
+        )
+
+
+recognition_service = RecognitionService()

@@ -1,74 +1,81 @@
-from __future__ import annotations
-
-import os
-from pathlib import Path
+# backend/app/core/face_detector.py
 
 import cv2
 import numpy as np
+from deepface import DeepFace
+from dataclasses import dataclass
+from typing import Optional
+
+
+@dataclass
+class DetectedFace:
+    """Kết quả sau khi detect 1 khuôn mặt."""
+    face_array: np.ndarray      # ảnh đã crop + align, shape (112, 112, 3)
+    bbox: dict                  # {"x": int, "y": int, "w": int, "h": int}
+    confidence: float           # độ tin cậy của detector
 
 
 class FaceDetector:
-    """
-    Detector priority:
-    1) YuNet (OpenCV DNN, very fast on CPU)
-    2) Haar cascade fallback when YuNet model is not available
-    """
 
-    def __init__(self) -> None:
-        self.backend = "haar"
-        self.yunet = None
-        self.haar = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        )
-        self._init_yunet()
+    def __init__(self, detector_backend: str = "retinaface"):
+        """
+        detector_backend: retinaface (chính xác) | opencv (nhanh) | mtcnn
+        """
+        self.detector_backend = detector_backend
 
-    def detect(self, frame: np.ndarray) -> list[tuple[int, int, int, int]]:
-        if frame is None or frame.size == 0:
-            return []
+    def detect(self, image: np.ndarray) -> Optional[DetectedFace]:
+        """
+        Nhận ảnh numpy array (BGR) → trả về DetectedFace hoặc None.
+        Lấy khuôn mặt có confidence cao nhất nếu có nhiều mặt.
+        """
+        try:
+            results = DeepFace.extract_faces(
+                img_path=image,
+                detector_backend=self.detector_backend,
+                align=True,
+                enforce_detection=True
+            )
 
-        if self.backend == "yunet" and self.yunet is not None:
-            return self._detect_with_yunet(frame)
-        return self._detect_with_haar(frame)
+            if not results:
+                return None
 
-    def _init_yunet(self) -> None:
-        model_path = os.getenv("YUNET_MODEL_PATH", "").strip()
-        if not model_path:
-            return
+            # Lấy mặt có confidence cao nhất
+            best = max(results, key=lambda x: x.get("confidence", 0))
 
-        model_file = Path(model_path)
-        if not model_file.exists():
-            return
+            # Convert về uint8 (DeepFace trả về float 0-1)
+            face_arr = (best["face"] * 255).astype(np.uint8)
+            face_arr = cv2.resize(face_arr, (112, 112))
+            face_arr = cv2.cvtColor(face_arr, cv2.COLOR_RGB2BGR)
 
-        if not hasattr(cv2, "FaceDetectorYN_create"):
-            return
+            facial_area = best.get("facial_area", {})
+            bbox = {
+                "x": facial_area.get("x", 0),
+                "y": facial_area.get("y", 0),
+                "w": facial_area.get("w", 0),
+                "h": facial_area.get("h", 0),
+            }
 
-        self.yunet = cv2.FaceDetectorYN_create(
-            str(model_file),
-            "",
-            (320, 320),
-            score_threshold=0.7,
-            nms_threshold=0.3,
-            top_k=5000,
-        )
-        self.backend = "yunet"
+            return DetectedFace(
+                face_array=face_arr,
+                bbox=bbox,
+                confidence=best.get("confidence", 0.0)
+            )
 
-    def _detect_with_yunet(self, frame: np.ndarray) -> list[tuple[int, int, int, int]]:
-        h, w = frame.shape[:2]
-        self.yunet.setInputSize((w, h))
-        _, detections = self.yunet.detect(frame)
+        except ValueError:
+            # Không phát hiện khuôn mặt
+            return None
+        except Exception as e:
+            print(f"[FaceDetector] Lỗi: {e}")
+            return None
 
-        if detections is None:
-            return []
+    def detect_from_bytes(self, image_bytes: bytes) -> Optional[DetectedFace]:
+        """Nhận raw bytes (từ upload hoặc WebSocket) → detect."""
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        if image is None:
+            return None
+        return self.detect(image)
 
-        boxes: list[tuple[int, int, int, int]] = []
-        for det in detections:
-            x, y, bw, bh = det[:4]
-            boxes.append((int(x), int(y), int(bw), int(bh)))
-        return boxes
 
-    def _detect_with_haar(self, frame: np.ndarray) -> list[tuple[int, int, int, int]]:
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        detections = self.haar.detectMultiScale(
-            gray, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60)
-        )
-        return [(int(x), int(y), int(w), int(h)) for (x, y, w, h) in detections]
+# Singleton — dùng chung toàn app, tránh load model nhiều lần
+face_detector = FaceDetector(detector_backend="retinaface")

@@ -7,7 +7,7 @@ function buildWsUrl() {
   }
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${window.location.host}/api/ws/recognition`;
+  return `${protocol}//${window.location.host}/ws/recognize`;
 }
 
 export default function CameraStream({ fps = 5, onRecognition }) {
