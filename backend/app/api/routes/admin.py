@@ -1,1 +1,155 @@
-print("admin")
+# backend/app/api/routes/admin.py
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from typing import Optional
+from app.db.postgres import get_db, Employee, AccessLog
+from app.api.routes.auth import get_current_admin
+from app.config import settings
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+# ── Pydantic Schemas ──
+class EmployeeCreate(BaseModel):
+    name: str
+    code: str
+    department: Optional[str] = None
+
+
+class EmployeeUpdate(BaseModel):
+    name: Optional[str]      = None
+    department: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+# ── Employee CRUD ──
+@router.get("/employees")
+def list_employees(
+    db: Session = Depends(get_db),
+    _           = Depends(get_current_admin)
+):
+    employees = db.query(Employee).all()
+    return [
+        {
+            "id":         str(e.id),
+            "name":       e.name,
+            "code":       e.code,
+            "department": e.department,
+            "is_active":  e.is_active,
+            "created_at": str(e.created_at)
+        }
+        for e in employees
+    ]
+
+
+@router.post("/employees")
+def create_employee(
+    body: EmployeeCreate,
+    db: Session = Depends(get_db),
+    _           = Depends(get_current_admin)
+):
+    existing = db.query(Employee).filter(Employee.code == body.code).first()
+    if existing:
+        raise HTTPException(400, f"Mã nhân viên {body.code} đã tồn tại")
+
+    employee = Employee(
+        name=body.name,
+        code=body.code,
+        department=body.department
+    )
+    db.add(employee)
+    db.commit()
+    db.refresh(employee)
+    return {"success": True, "id": str(employee.id)}
+
+
+@router.put("/employees/{employee_id}")
+def update_employee(
+    employee_id: str,
+    body: EmployeeUpdate,
+    db: Session = Depends(get_db),
+    _           = Depends(get_current_admin)
+):
+    employee = db.query(Employee).filter(
+        Employee.id == employee_id
+    ).first()
+    if not employee:
+        raise HTTPException(404, "Không tìm thấy nhân viên")
+
+    if body.name is not None:
+        employee.name = body.name
+    if body.department is not None:
+        employee.department = body.department
+    if body.is_active is not None:
+        employee.is_active = body.is_active
+
+    db.commit()
+    return {"success": True, "message": "Cập nhật thành công"}
+
+
+@router.delete("/employees/{employee_id}")
+def delete_employee(
+    employee_id: str,
+    db: Session = Depends(get_db),
+    _           = Depends(get_current_admin)
+):
+    employee = db.query(Employee).filter(
+        Employee.id == employee_id
+    ).first()
+    if not employee:
+        raise HTTPException(404, "Không tìm thấy nhân viên")
+
+    db.delete(employee)
+    db.commit()
+    return {"success": True, "message": "Đã xóa nhân viên"}
+
+
+# ── Access Logs ──
+@router.get("/logs")
+def get_logs(
+    limit: int          = 50,
+    person_id: str      = None,
+    db: Session         = Depends(get_db),
+    _                   = Depends(get_current_admin)
+):
+    query = db.query(AccessLog).order_by(
+        AccessLog.created_at.desc()
+    )
+    if person_id:
+        query = query.filter(AccessLog.person_id == person_id)
+
+    logs = query.limit(limit).all()
+    return [
+        {
+            "id":             str(l.id),
+            "person_id":      str(l.person_id) if l.person_id else None,
+            "recognized":     l.recognized,
+            "confidence":     l.confidence,
+            "camera_id":      l.camera_id,
+            "access_granted": l.access_granted,
+            "snapshot_key":   l.snapshot_key,
+            "created_at":     str(l.created_at)
+        }
+        for l in logs
+    ]
+
+
+# ── Settings ──
+class SystemSettings(BaseModel):
+    ai_threshold:     Optional[float] = None
+    liveness_enabled: Optional[bool]  = None
+
+
+@router.put("/settings")
+def update_settings(
+    body: SystemSettings,
+    _ = Depends(get_current_admin)
+):
+    from app.config import settings
+    if body.ai_threshold is not None:
+        settings.ai_threshold = body.ai_threshold
+    if body.liveness_enabled is not None:
+        settings.liveness_enabled = body.liveness_enabled
+    return {"success": True, "message": "Cập nhật cấu hình thành công"}
