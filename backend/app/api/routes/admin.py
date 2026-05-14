@@ -142,6 +142,14 @@ class SystemSettings(BaseModel):
     liveness_enabled: Optional[bool]  = None
 
 
+@router.get("/settings")
+def get_settings(_ = Depends(get_current_admin)):
+    return {
+        "ai_threshold": settings.ai_threshold,
+        "liveness_enabled": settings.liveness_enabled
+    }
+
+
 @router.put("/settings")
 def update_settings(
     body: SystemSettings,

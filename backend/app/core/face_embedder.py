@@ -15,16 +15,15 @@ class FaceNet(nn.Module):
     def __init__(self, embedding_size: int = 512):
         super().__init__()
         backbone = models.resnet50(weights=None)
-        self.backbone = nn.Sequential(*list(backbone.children())[:-1])
-        self.embedding = nn.Sequential(
-            nn.Flatten(),
-            nn.Linear(2048, embedding_size),
-            nn.BatchNorm1d(embedding_size)
-        )
+        self.features = nn.Sequential(*list(backbone.children())[:-1])
+        self.fc = nn.Linear(2048, embedding_size)
+        self.bn = nn.BatchNorm1d(embedding_size)
 
     def forward(self, x):
-        x = self.backbone(x)
-        x = self.embedding(x)
+        x = self.features(x)
+        x = torch.flatten(x, 1)
+        x = self.fc(x)
+        x = self.bn(x)
         return F.normalize(x, p=2, dim=1)
 
 

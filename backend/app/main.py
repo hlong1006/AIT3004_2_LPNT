@@ -16,8 +16,9 @@ async def lifespan(app: FastAPI):
     print("[Startup] Khởi động hệ thống...")
 
     # 1. Kết nối PostgreSQL
-    from app.db.postgres import Base, engine
+    from app.db.postgres import Base, engine, ensure_default_admin
     Base.metadata.create_all(bind=engine)
+    ensure_default_admin()
     print("[Startup] PostgreSQL")
 
     # 2. Khởi tạo Qdrant collection

@@ -1,1 +1,53 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+*.egg-info/
+venv/
+.venv/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+compose-resolved.yml
+*.log
+
+# Test artifacts từ session debug
+localhost_root.html
+port5173.html
+test.html
+_inspect_pth.py
+
+# Claude Code session data
+.claude/
+
+# Models lớn (TUỲ — xem note bên dưới)
+# models/*.pth
+
+# Data nhạy cảm
 .env
+.env.local
+*.env
+
+# Database dumps (nếu bạn từng export)
+*.sql
+*.tar.gz
+*.dump
+
+# Misc
+phan_cua_truong/

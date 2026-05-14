@@ -99,7 +99,7 @@ def cleanup_task():
         from app.db.postgres import SessionLocal, AccessLog
         from datetime import datetime, timedelta
 
-        cutoff = datetime.utcnow() - timedelta(days=30)
+        cutoff = datetime.now() - timedelta(days=30)
 
         db = SessionLocal()
         try:
@@ -136,7 +136,7 @@ def daily_report_task():
         from app.db.postgres import SessionLocal, AccessLog, Employee
         from datetime import datetime, timedelta
 
-        today_start = datetime.utcnow().replace(
+        today_start = datetime.now().replace(
             hour=0, minute=0, second=0, microsecond=0
         )
         today_end = today_start + timedelta(days=1)

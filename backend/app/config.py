@@ -41,9 +41,9 @@ class Settings(BaseSettings):
     qdrant_collection: str = "face_embeddings"
 
     # ── AI Model ──
-    model_path: str        = "models/arcface/best_model.pth"
+    model_path: str        = "models/best_model.pth"
     embedding_size: int    = 512
-    ai_threshold: float    = 0.5    #(0.55)
+    ai_threshold: float    = 0.65   # raised from 0.5 to reduce false positives
     liveness_enabled: bool = True
 
     # ── JWT ──
@@ -54,7 +54,13 @@ class Settings(BaseSettings):
     # ── App ──
     app_name: str  = "Face Recognition System"
     debug: bool    = False
-    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:3001"]
+    cors_origins: list[str] = [
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://localhost",
+    ]
 
     class Config:
         env_file = ".env"

@@ -6,6 +6,8 @@ from deepface import DeepFace
 from dataclasses import dataclass
 from typing import Optional
 
+DETECTOR_BACKEND = "mtcnn"   # Was: "opencv" - mtcnn gives 5 landmarks for proper ArcFace alignment
+
 
 @dataclass
 class DetectedFace:
@@ -17,7 +19,7 @@ class DetectedFace:
 
 class FaceDetector:
 
-    def __init__(self, detector_backend: str = "retinaface"):
+    def __init__(self, detector_backend: str = DETECTOR_BACKEND):
         """
         detector_backend: retinaface (chính xác) | opencv (nhanh) | mtcnn
         """
@@ -78,4 +80,4 @@ class FaceDetector:
 
 
 # Singleton — dùng chung toàn app, tránh load model nhiều lần
-face_detector = FaceDetector(detector_backend="retinaface")
+face_detector = FaceDetector(detector_backend=DETECTOR_BACKEND)

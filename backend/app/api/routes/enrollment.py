@@ -1,7 +1,10 @@
 # backend/app/api/routes/enrollment.py
 
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
+from typing import List
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
+
 from app.db.postgres import get_db
 from app.services.enrollment_service import enrollment_service
 from app.api.routes.auth import get_current_admin
@@ -13,36 +16,48 @@ router = APIRouter(prefix="/api/enroll", tags=["enrollment"])
 
 @router.post("/")
 async def enroll_face(
-    person_id: str     = Form(...),
-    name: str          = Form(...),
-    image: UploadFile  = File(...),
-    db: Session        = Depends(get_db),
-    _                  = Depends(get_current_admin)
+    person_id: str           = Form(...),
+    name: str                = Form(...),
+    images: List[UploadFile] = File(...),
+    force: bool              = Form(False),
+    db: Session              = Depends(get_db),
+    _                        = Depends(get_current_admin),
 ):
     """
-    Đăng ký khuôn mặt mới.
-    Nhận person_id + name + ảnh → enroll vào hệ thống.
+    Đăng ký khuôn mặt (1–10 ảnh, nhiều góc).
+    force=False (default): 409 Conflict nếu mã NV đã tồn tại — KHÔNG xóa gì.
+    force=True: xóa toàn bộ data cũ rồi enroll lại.
     """
-    if image.content_type not in ["image/jpeg", "image/png"]:
-        raise HTTPException(400, "Chỉ chấp nhận ảnh JPEG hoặc PNG")
+    if not 1 <= len(images) <= 10:
+        raise HTTPException(400, "Cần 1–10 ảnh mỗi lần đăng ký")
 
-    image_bytes = await image.read()
-    if len(image_bytes) > 10 * 1024 * 1024:  # 10MB
-        raise HTTPException(400, "Ảnh quá lớn, tối đa 10MB")
+    images_bytes: list[bytes] = []
+    total_size = 0
+    for img in images:
+        if img.content_type not in ["image/jpeg", "image/png"]:
+            raise HTTPException(400, f"Ảnh '{img.filename}' phải là JPEG hoặc PNG")
+        data = await img.read()
+        if len(data) > 10 * 1024 * 1024:
+            raise HTTPException(400, f"Ảnh '{img.filename}' quá lớn, tối đa 10MB mỗi ảnh")
+        total_size += len(data)
+        images_bytes.append(data)
+
+    if total_size > 50 * 1024 * 1024:
+        raise HTTPException(400, "Tổng dung lượng ảnh vượt quá 50MB")
 
     result = enrollment_service.enroll(
-        image_bytes=image_bytes,
-        person_id=person_id,
-        db=db
+        images_bytes=images_bytes,
+        person_code=person_id,
+        name=name,
+        force=force,
+        db=db,
     )
 
-    if not result.success:
-        raise HTTPException(400, result.message)
-
     return {
-        "success": True,
-        "person_id": result.person_id,
-        "message": result.message
+        "success":        True,
+        "employee_id":    result.person_id,
+        "points_created": result.points_created,
+        "message":        result.message,
     }
 
 
