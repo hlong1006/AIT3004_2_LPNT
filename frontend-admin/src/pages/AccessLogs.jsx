@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { api } from '../api/client';
 
 const AccessLogs = () => {
   const [logs, setLogs] = useState([]);
@@ -7,10 +7,7 @@ const AccessLogs = () => {
 
   const fetchLogs = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      const response = await axios.get('http://localhost:8000/api/admin/logs?limit=100', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get('/api/admin/logs?limit=100');
       setLogs(response.data);
     } catch (error) {
       console.error('Lỗi tải logs', error);

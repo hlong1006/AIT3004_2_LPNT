@@ -34,7 +34,9 @@ async def lifespan(app: FastAPI):
 
     # 4. Load AI models (warm up)
     from app.core.face_detector import face_detector
-    from app.core.face_embedder import face_embedder
+    from app.core.face_embedder import get_face_embedder
+
+    get_face_embedder()
     print("[Startup] AI Models")
 
     print("[Startup] Hệ thống sẵn sàng")
@@ -60,9 +62,10 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
 
 

@@ -1,62 +1,72 @@
 # backend/app/api/routes/enrollment.py
 
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
+import base64
+from typing import List
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
+
+from app.api.routes.auth import get_current_admin
 from app.db.postgres import get_db
 from app.services.enrollment_service import enrollment_service
-from app.api.routes.auth import get_current_admin
 from app.workers.celery_tasks import enroll_face_task
-import base64
 
 router = APIRouter(prefix="/api/enroll", tags=["enrollment"])
 
 
 @router.post("/")
 async def enroll_face(
-    person_id: str     = Form(...),
-    name: str          = Form(...),
-    image: UploadFile  = File(...),
-    db: Session        = Depends(get_db),
-    _                  = Depends(get_current_admin)
+    person_id: str = Form(...),
+    name: str = Form(...),
+    images: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    _=Depends(get_current_admin),
 ):
-    """
-    Đăng ký khuôn mặt mới.
-    Nhận person_id + name + ảnh → enroll vào hệ thống.
-    """
-    if image.content_type not in ["image/jpeg", "image/png"]:
-        raise HTTPException(400, "Chỉ chấp nhận ảnh JPEG hoặc PNG")
+    """Đăng ký 1–10 ảnh khuôn mặt (nhiều góc)."""
+    if not 1 <= len(images) <= 10:
+        raise HTTPException(400, "Cần 1–10 ảnh mỗi lần đăng ký")
 
-    image_bytes = await image.read()
-    if len(image_bytes) > 10 * 1024 * 1024:  # 10MB
-        raise HTTPException(400, "Ảnh quá lớn, tối đa 10MB")
+    success_count = 0
+    last_message = ""
+    person_db_id = None
 
-    result = enrollment_service.enroll(
-        image_bytes=image_bytes,
-        person_code=person_id,
-        name=name,
-        db=db
-    )
+    for img in images:
+        if img.content_type not in ["image/jpeg", "image/png"]:
+            raise HTTPException(400, f"Ảnh '{img.filename}' phải là JPEG hoặc PNG")
 
-    if not result.success:
-        raise HTTPException(400, result.message)
+        image_bytes = await img.read()
+        if len(image_bytes) > 10 * 1024 * 1024:
+            raise HTTPException(400, f"Ảnh '{img.filename}' quá lớn (tối đa 10MB)")
+
+        result = enrollment_service.enroll(
+            image_bytes=image_bytes,
+            person_code=person_id,
+            name=name,
+            db=db,
+        )
+        last_message = result.message
+        if result.success:
+            success_count += 1
+            person_db_id = result.person_id
+
+    if success_count == 0:
+        raise HTTPException(400, last_message or "Không phát hiện khuôn mặt trong các ảnh")
 
     return {
         "success": True,
-        "person_id": result.person_id,
-        "message": result.message
+        "person_id": person_db_id,
+        "points_created": success_count,
+        "message": f"Đăng ký thành công {success_count}/{len(images)} ảnh",
     }
 
 
 @router.post("/bulk")
 async def enroll_bulk(
-    person_id: str     = Form(...),
+    person_id: str = Form(...),
     images: list[UploadFile] = File(...),
-    _                  = Depends(get_current_admin)
+    _=Depends(get_current_admin),
 ):
-    """
-    Enroll nhiều ảnh cùng lúc → đẩy vào Celery queue.
-    Dùng cho trường hợp enroll nhiều góc độ.
-    """
+    """Enroll nhiều ảnh qua Celery (nền)."""
     if len(images) > 10:
         raise HTTPException(400, "Tối đa 10 ảnh mỗi lần")
 
@@ -65,14 +75,14 @@ async def enroll_bulk(
         image_bytes = await img.read()
         task = enroll_face_task.delay(
             person_id=person_id,
-            image_b64=base64.b64encode(image_bytes).decode()
+            image_b64=base64.b64encode(image_bytes).decode(),
         )
         task_ids.append(task.id)
 
     return {
         "success": True,
         "message": f"Đang xử lý {len(images)} ảnh trong nền",
-        "task_ids": task_ids
+        "task_ids": task_ids,
     }
 
 
@@ -80,19 +90,15 @@ async def enroll_bulk(
 def delete_face(
     person_id: str,
     db: Session = Depends(get_db),
-    _           = Depends(get_current_admin)
+    _=Depends(get_current_admin),
 ):
     """Xóa toàn bộ dữ liệu khuôn mặt của 1 người."""
     from app.db.qdrant import delete_by_person
     from app.db.postgres import FaceImage
 
-    # Xóa trong Qdrant
     delete_by_person(person_id)
 
-    # Xóa trong PostgreSQL
-    db.query(FaceImage).filter(
-        FaceImage.person_id == person_id
-    ).delete()
+    db.query(FaceImage).filter(FaceImage.person_id == person_id).delete()
     db.commit()
 
     return {"success": True, "message": f"Đã xóa khuôn mặt của {person_id}"}

@@ -1,40 +1,70 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import { api, formatApiError } from '../api/client';
+import './Enrollment.css';
 
 const Login = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setError('');
+    setLoading(true);
+
     const formData = new FormData();
-    formData.append('username', username);
+    formData.append('username', username.trim());
     formData.append('password', password);
 
     try {
-      const res = await axios.post('http://localhost:8000/api/auth/login', formData);
+      const res = await api.post('/api/auth/login', formData);
       localStorage.setItem('adminToken', res.data.access_token);
-      alert('Đăng nhập thành công!');
       window.location.href = '/users';
-    } catch (error) {
-      alert('Đăng nhập thất bại: ' + (error.response?.data?.detail || error.message));
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div style={{ textAlign: 'center', marginTop: '100px', fontFamily: 'sans-serif' }}>
-      <h2>HỆ THỐNG QUẢN TRỊ ADMIN</h2>
-      <form onSubmit={handleLogin} style={{ display: 'inline-block', textAlign: 'left', border: '1px solid #ccc', padding: '30px', borderRadius: '10px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)' }}>
-        <div style={{ marginBottom: '15px' }}>
-          <label><b>Tài khoản:</b></label><br/>
-          <input type="text" value={username} onChange={e => setUsername(e.target.value)} required style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
+    <div className="login-page">
+      <h2>Hệ thống quản trị</h2>
+      <p className="login-hint">
+        Tài khoản mặc định: <strong>admin</strong> / <strong>admin123</strong>
+      </p>
+
+      <form onSubmit={handleLogin} className="login-form">
+        <div className="form-field">
+          <label htmlFor="username">Tài khoản</label>
+          <input
+            id="username"
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+            autoComplete="username"
+            placeholder="admin"
+          />
         </div>
-        <div style={{ marginBottom: '20px' }}>
-          <label><b>Mật khẩu:</b></label><br/>
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)} required style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
+        <div className="form-field">
+          <label htmlFor="password">Mật khẩu</label>
+          <input
+            id="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            autoComplete="current-password"
+            placeholder="admin123"
+          />
         </div>
-        <button type="submit" style={{ width: '100%', padding: '10px', background: '#28a745', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>
-          Đăng Nhập
+
+        {error && <p className="login-error">{error}</p>}
+
+        <button type="submit" disabled={loading}>
+          {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </button>
       </form>
     </div>

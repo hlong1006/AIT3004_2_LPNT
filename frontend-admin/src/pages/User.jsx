@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { api } from '../api/client';
 
 const Users = () => {
   const [users, setUsers] = useState([]);
@@ -8,10 +8,7 @@ const Users = () => {
   // 1. Hàm gọi API lấy danh sách từ Backend
   const fetchUsers = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      const response = await axios.get('http://localhost:8000/api/admin/employees', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get('/api/admin/employees');
       setUsers(response.data);
       setLoading(false);
     } catch (error) {
@@ -30,10 +27,7 @@ const Users = () => {
     // Hỏi lại
     if (window.confirm(`Bạn có chắc chắn muốn đuổi việc ${name} và xóa nhận diện khuôn mặt không?`)) {
       try {
-        const token = localStorage.getItem('adminToken');
-        await axios.delete(`http://localhost:8000/api/admin/employees/${id}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        await api.delete(`/api/admin/employees/${id}`);
         alert(`✅ Đã đuổi việc ${name} thành công!`);
         
         // Gọi lại hàm fetchUsers để bảng tự động cập nhật lại danh sách mới

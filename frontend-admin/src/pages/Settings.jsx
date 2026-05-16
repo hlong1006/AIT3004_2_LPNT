@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { api } from '../api/client';
 
 const Settings = () => {
   const [threshold, setThreshold] = useState(0.5);
@@ -14,11 +14,8 @@ const Settings = () => {
     }
 
     // Nếu có vé rồi thì tải thông số về
-    const token = localStorage.getItem('adminToken');
-    axios
-      .get('http://localhost:8000/api/admin/settings', {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+    api
+      .get('/api/admin/settings')
       .then((res) => {
         setThreshold(res.data.ai_threshold ?? 0.5);
         setLivenessEnabled(res.data.liveness_enabled ?? true);
@@ -28,12 +25,10 @@ const Settings = () => {
 
   const handleSave = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      await axios.put(
-        'http://localhost:8000/api/admin/settings',
-        { ai_threshold: parseFloat(threshold), liveness_enabled: livenessEnabled },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      await api.put('/api/admin/settings', {
+        ai_threshold: parseFloat(threshold),
+        liveness_enabled: livenessEnabled,
+      });
       alert('Đã lưu cấu hình mới thành công!');
     } catch (error) {
       alert('Lỗi lưu cấu hình!');

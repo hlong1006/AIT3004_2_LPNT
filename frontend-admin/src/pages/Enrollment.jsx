@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import axios from 'axios';
 import GuidedEnrollmentCapture from '../components/GuidedEnrollmentCapture';
-import { authHeaders, getApiBase } from '../api/client';
+import { api } from '../api/client';
 import './Enrollment.css';
 
 const Enrollment = () => {
@@ -43,8 +42,15 @@ const Enrollment = () => {
     images.forEach((file) => formData.append('images', file));
 
     try {
-      const response = await axios.post(`${getApiBase()}/api/enroll/`, formData, {
-        headers: { ...authHeaders() },
+      const response = await api.post('/api/enroll/', formData, {
+        transformRequest: [
+          (data, headers) => {
+            if (headers) {
+              delete headers['Content-Type'];
+            }
+            return data;
+          },
+        ],
       });
 
       setStatusMsg(`✅ Thành công: ${response.data.message}`);
