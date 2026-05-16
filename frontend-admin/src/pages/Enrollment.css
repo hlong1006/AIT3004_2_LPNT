@@ -186,3 +186,190 @@
   line-height: 1;
   cursor: pointer;
 }
+
+.thumb-label {
+  display: block;
+  font-size: 0.75rem;
+  text-align: center;
+  margin-top: 4px;
+  color: #333;
+}
+
+/* Wizard */
+.wizard-steps {
+  display: flex;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+}
+
+.wizard-steps li {
+  flex: 1;
+  text-align: center;
+  padding: 10px 8px;
+  border-radius: 8px;
+  background: #e9ecef;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.wizard-steps li.active {
+  background: #007bff;
+  color: #fff;
+}
+
+.wizard-steps li.done {
+  background: #d4edda;
+  color: #155724;
+}
+
+.wizard-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wizard-nav {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wizard-nav .btn-submit {
+  flex: 1;
+  min-width: 180px;
+}
+
+.confirm-panel h3 {
+  margin-top: 0;
+}
+
+/* Guided enrollment */
+.guided-enroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guided-progress {
+  position: relative;
+  height: 28px;
+  background: #e9ecef;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.guided-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #007bff, #00c6ff);
+  transition: width 0.4s ease;
+}
+
+.guided-progress-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.pose-instruction-card {
+  background: #e7f1ff;
+  border: 1px solid #b6d4fe;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.pose-instruction-card p {
+  margin: 6px 0 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pose-instruction-card small {
+  color: #555;
+}
+
+.guided-stage {
+  position: relative;
+}
+
+.enroll-tips {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: #555;
+  font-size: 0.9rem;
+}
+
+.enroll-tips li {
+  margin-bottom: 4px;
+}
+
+/* Face guide overlay (admin) */
+.face-guide-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.face-guide-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.guide-hint-banner {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92%;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.guide-hint--good,
+.guide-hint--recognized {
+  background: rgba(15, 118, 110, 0.9);
+}
+
+.guide-hint--no_face,
+.guide-hint--off_center,
+.guide-hint--too_far,
+.guide-hint--too_close {
+  background: rgba(185, 28, 28, 0.88);
+}
+
+.guide-countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 5rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  z-index: 3;
+}
+
+.guide-flash-ok {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(40, 167, 69, 0.55);
+  color: #fff;
+  font-size: 2rem;
+  font-weight: 700;
+  z-index: 4;
+}

@@ -27,7 +27,6 @@ export default function App() {
   return (
     <main className="app-layout">
       <section className="camera-section">
-        <h1>Face Recognition Kiosk</h1>
         <CameraStream fps={5} onRecognition={handleRecognition} />
         <RecognitionResult result={latestResult} />
       </section>

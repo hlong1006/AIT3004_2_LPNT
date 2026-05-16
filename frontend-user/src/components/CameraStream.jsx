@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import FaceGuideOverlay from "./FaceGuideOverlay";
+import { getFaceAlignmentHint } from "../utils/faceGuide";
 
 function buildWsUrl() {
   const override = import.meta.env.VITE_WS_RECOGNITION_URL;
@@ -17,8 +19,13 @@ export default function CameraStream({ fps = 5, onRecognition }) {
   const socketRef = useRef(null);
   const timerRef = useRef(null);
   const isSendingRef = useRef(false);
+  const lastFacesRef = useRef([]);
 
-  const [status, setStatus] = useState("Dang khoi dong camera...");
+  const [connectionStatus, setConnectionStatus] = useState("Đang khởi động camera...");
+  const [hint, setHint] = useState({
+    status: "waiting",
+    text: "Đưa khuôn mặt vào khung oval để quét cửa",
+  });
   const wsUrl = useMemo(() => buildWsUrl(), []);
 
   useEffect(() => {
@@ -36,10 +43,11 @@ export default function CameraStream({ fps = 5, onRecognition }) {
 
         videoRef.current.srcObject = localStream;
         await videoRef.current.play();
-        setStatus("Camera da ket noi");
+        setConnectionStatus("Camera đã sẵn sàng");
         connectSocket();
-      } catch (error) {
-        setStatus("Khong the truy cap webcam");
+      } catch {
+        setConnectionStatus("Không thể truy cập webcam");
+        setHint({ status: "no_face", text: "Hãy cho phép quyền camera trên trình duyệt" });
       }
     };
 
@@ -48,23 +56,35 @@ export default function CameraStream({ fps = 5, onRecognition }) {
       socketRef.current = socket;
 
       socket.onopen = () => {
-        setStatus("WebSocket da ket noi");
+        setConnectionStatus("Đang nhận diện — giữ mặt trong khung oval");
         startCaptureLoop();
       };
 
       socket.onmessage = (event) => {
         const payload = JSON.parse(event.data);
-        drawOverlay(payload.faces || []);
+        const faces = payload.faces || [];
+        lastFacesRef.current = faces;
+        drawOverlay(faces);
+
+        const video = videoRef.current;
+        const alignment = getFaceAlignmentHint(
+          faces,
+          video?.videoWidth || 0,
+          video?.videoHeight || 0,
+        );
+        setHint(alignment);
         onRecognition?.(payload);
         isSendingRef.current = false;
       };
 
       socket.onerror = () => {
-        setStatus("WebSocket gap loi");
+        setConnectionStatus("Lỗi kết nối máy chủ");
+        setHint({ status: "no_face", text: "Không kết nối được — kiểm tra backend" });
       };
 
       socket.onclose = () => {
         stopCaptureLoop();
+        setConnectionStatus("Mất kết nối");
       };
     };
 
@@ -101,6 +121,12 @@ export default function CameraStream({ fps = 5, onRecognition }) {
     }
     if (video.videoWidth === 0 || video.videoHeight === 0 || isSendingRef.current) {
       return;
+    }
+
+    if (!lastFacesRef.current.length) {
+      setHint(
+        getFaceAlignmentHint([], video.videoWidth, video.videoHeight),
+      );
     }
 
     captureCanvas.width = video.videoWidth;
@@ -147,12 +173,17 @@ export default function CameraStream({ fps = 5, onRecognition }) {
   }
 
   return (
-    <>
-      <div className="status-badge">{status}</div>
+    <div className="camera-stream-wrap">
+      <div className="kiosk-instructions">
+        <h2>Quét khuôn mặt ra vào</h2>
+        <p>{connectionStatus}</p>
+      </div>
+      <div className={`status-badge status-badge--${hint.status}`}>{hint.text}</div>
       <div className="video-stage">
         <video ref={videoRef} className="video-layer" muted playsInline />
         <canvas ref={overlayCanvasRef} className="overlay-layer" />
+        <FaceGuideOverlay hint={hint} />
       </div>
-    </>
+    </div>
   );
 }
