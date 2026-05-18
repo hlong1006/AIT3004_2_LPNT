@@ -74,6 +74,7 @@ body {
   border-radius: 999px;
   background: #334155;
   font-weight: 600;
+  transition: background-color 0.3s ease;
 }
 
 .status-badge--good,
@@ -113,6 +114,7 @@ body {
   font-weight: 600;
   text-align: center;
   font-size: 1rem;
+  transition: all 0.3s ease;
 }
 
 .guide-hint--good,

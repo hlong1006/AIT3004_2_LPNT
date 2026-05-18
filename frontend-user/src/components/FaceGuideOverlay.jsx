@@ -2,31 +2,36 @@ import { GUIDE } from '../utils/faceGuide';
 
 export default function FaceGuideOverlay({ hint, showCountdown, countdownValue }) {
   const statusClass = hint?.status ? `guide-hint--${hint.status}` : '';
+  const enlargedWRatio = GUIDE.wRatio * 1.5;
+  const enlargedHRatio = GUIDE.hRatio * 1.5;
+  const rectX = (GUIDE.cxRatio - enlargedWRatio / 2) * 100;
+  const rectY = (GUIDE.cyRatio - enlargedHRatio / 2) * 100;
+  const rectW = enlargedWRatio * 100;
+  const rectH = enlargedHRatio * 100;
+  const borderRadius = 4;
 
   return (
     <div className="face-guide-overlay" aria-hidden="true">
       <svg className="face-guide-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
         <defs>
-          <mask id="oval-mask-user">
+          <mask id="rect-mask-user">
             <rect width="100" height="100" fill="white" />
-            <ellipse
-              cx={GUIDE.cxRatio * 100}
-              cy={GUIDE.cyRatio * 100}
-              rx={(GUIDE.wRatio * 100) / 2}
-              ry={(GUIDE.hRatio * 100) / 2}
+            
+            <rect
+              x={rectX} y={rectY} width={rectW} height={rectH}
+              rx={borderRadius} ry={borderRadius}
               fill="black"
             />
           </mask>
         </defs>
-        <rect width="100" height="100" fill="rgba(0,0,0,0.5)" mask="url(#oval-mask-user)" />
-        <ellipse
-          cx={GUIDE.cxRatio * 100}
-          cy={GUIDE.cyRatio * 100}
-          rx={(GUIDE.wRatio * 100) / 2}
-          ry={(GUIDE.hRatio * 100) / 2}
+        <rect width="100" height="100" fill="rgba(0,0,0,0.5)" mask="url(#rect-mask-user)" />
+
+        <rect
+          x={rectX} y={rectY} width={rectW} height={rectH}
+          rx={borderRadius} ry={borderRadius}
           fill="none"
           stroke="#38bdf8"
-          strokeWidth="0.7"
+          strokeWidth="1.0"
         />
       </svg>
 

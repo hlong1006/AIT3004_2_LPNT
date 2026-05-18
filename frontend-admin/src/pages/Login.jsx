@@ -32,7 +32,6 @@ const Login = () => {
     <div className="login-page">
       <h2>Hệ thống quản trị</h2>
       <p className="login-hint">
-        Tài khoản mặc định: <strong>admin</strong> / <strong>admin123</strong>
       </p>
 
       <form onSubmit={handleLogin} className="login-form">
@@ -45,7 +44,6 @@ const Login = () => {
             onChange={(e) => setUsername(e.target.value)}
             required
             autoComplete="username"
-            placeholder="admin"
           />
         </div>
         <div className="form-field">
@@ -57,7 +55,6 @@ const Login = () => {
             onChange={(e) => setPassword(e.target.value)}
             required
             autoComplete="current-password"
-            placeholder="admin123"
           />
         </div>
 
