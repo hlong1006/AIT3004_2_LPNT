@@ -30,21 +30,37 @@ const Login = () => {
   };
 
   return (
-    <div style={{ textAlign: 'center', marginTop: '100px', fontFamily: 'sans-serif' }}>
-      <h2>HỆ THỐNG QUẢN TRỊ ADMIN</h2>
-      <form onSubmit={handleLogin} style={{ display: 'inline-block', textAlign: 'left', border: '1px solid #ccc', padding: '30px', borderRadius: '10px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)' }}>
-        <div style={{ marginBottom: '15px' }}>
-          <label><b>Tài khoản:</b></label><br/>
-          <input type="text" value={username} onChange={e => setUsername(e.target.value)} required style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
-        </div>
-        <div style={{ marginBottom: '20px' }}>
-          <label><b>Mật khẩu:</b></label><br/>
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)} required style={{ width: '100%', padding: '8px', marginTop: '5px' }} />
-        </div>
-        <button type="submit" style={{ width: '100%', padding: '10px', background: '#28a745', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>
-          Đăng Nhập
-        </button>
-      </form>
+    <div className="login-root">
+      <div className="card" style={{ width: 360 }}>
+        <h2 className="login-title">Hệ Thống Quản Trị</h2>
+        <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="form-group">
+            <label className="label">Tài khoản</label>
+            <input
+              className="input"
+              type="text"
+              value={username}
+              onChange={e => setUsername(e.target.value)}
+              required
+              placeholder="admin"
+            />
+          </div>
+          <div className="form-group">
+            <label className="label">Mật khẩu</label>
+            <input
+              className="input"
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              required
+              placeholder="••••••••"
+            />
+          </div>
+          <button type="submit" className="btn btn-primary btn-lg" style={{ marginTop: 4 }}>
+            Đăng Nhập
+          </button>
+        </form>
+      </div>
     </div>
   );
 };

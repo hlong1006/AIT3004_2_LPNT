@@ -40,30 +40,23 @@ def enroll_face_task(self, person_id: str, image_b64: str):
         from app.db.minio import upload_image
         from app.db.postgres import SessionLocal, FaceImage
 
-        image_bytes = base64.b64decode(image_b64)  
+        image_bytes = base64.b64decode(image_b64)
 
-        # Detect
-        detected = face_detector.detect_from_bytes(image_bytes)
-        if detected is None:
+        # apply_oval_gate=False: bulk enroll không cần kiểm tra vùng oval
+        outcome = face_detector.detect_from_bytes(image_bytes, apply_oval_gate=False)
+        if outcome.face is None:
             return {"success": False, "message": "Không phát hiện khuôn mặt"}
 
-        # Embedding
-        embedding = face_embedder.get_embedding(detected.face_array)
-
-        # Upload MinIO
+        embedding = face_embedder.get_embedding(outcome.face.face_array)
         minio_key = upload_image(
             image_bytes=image_bytes,
             folder="faces",
             filename=f"{person_id}_{uuid.uuid4()}.jpg"
         )
-
-        # Lưu Qdrant
         qdrant_id = upsert_vector(
             embedding=embedding,
             person_id=person_id
         )
-
-        # Lưu PostgreSQL
         db = SessionLocal()
         try:
             face_image = FaceImage(
@@ -103,7 +96,6 @@ def cleanup_task():
 
         db = SessionLocal()
         try:
-            # Lấy snapshot cũ hơn 30 ngày
             old_logs = db.query(AccessLog).filter(
                 AccessLog.created_at < cutoff,
                 AccessLog.snapshot_key.isnot(None)
@@ -149,7 +141,6 @@ def daily_report_task():
                 AccessLog.recognized == True
             ).all()
 
-            # Đếm số lần vào/ra theo từng người
             summary = {}
             for log in logs:
                 pid = str(log.person_id)

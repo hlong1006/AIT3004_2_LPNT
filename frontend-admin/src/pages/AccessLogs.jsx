@@ -23,35 +23,45 @@ const AccessLogs = () => {
     fetchLogs();
   }, []);
 
-  if (loading) return <h3>Đang tải lịch sử ra vào...</h3>;
+  if (loading) return <div className="page"><p style={{ color: 'var(--text-dim)' }}>Đang tải lịch sử ra vào...</p></div>;
 
   return (
-    <div style={{ padding: '20px', maxWidth: '1000px', margin: '0 auto', fontFamily: 'sans-serif' }}>
-      <h2>📜 Lịch sử ra vào</h2>
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '20px' }}>
-        <thead>
-          <tr style={{ backgroundColor: '#f2f2f2' }}>
-            <th style={{ padding: '10px', textAlign: 'left' }}>Thời gian</th>
-            <th style={{ padding: '10px', textAlign: 'left' }}>Person ID</th>
-            <th style={{ padding: '10px', textAlign: 'left' }}>Nhận diện</th>
-            <th style={{ padding: '10px', textAlign: 'left' }}>Độ tin cậy</th>
-            <th style={{ padding: '10px', textAlign: 'left' }}>Camera</th>
-            <th style={{ padding: '10px', textAlign: 'left' }}>Mở cửa</th>
-          </tr>
-        </thead>
-        <tbody>
-          {logs.map((log) => (
-            <tr key={log.id} style={{ borderBottom: '1px solid #ddd' }}>
-              <td style={{ padding: '10px' }}>{new Date(log.created_at).toLocaleString()}</td>
-              <td style={{ padding: '10px' }}>{log.person_id || '-'}</td>
-              <td style={{ padding: '10px' }}>{log.recognized ? 'Có' : 'Không'}</td>
-              <td style={{ padding: '10px' }}>{(Number(log.confidence) * 100).toFixed(1)}%</td>
-              <td style={{ padding: '10px' }}>{log.camera_id}</td>
-              <td style={{ padding: '10px' }}>{log.access_granted ? '✅' : '❌'}</td>
+    <div className="page">
+      <h2 className="page-title">📋 Lịch sử ra vào</h2>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Nhân Viên</th>
+              <th>Nhận diện</th>
+              <th>Độ tin cậy</th>
+              <th>Check-in</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {logs.length === 0 ? (
+              <tr>
+                <td colSpan="5" className="center" style={{ padding: '32px', color: 'var(--text-dim)' }}>
+                  Chưa có bản ghi nào.
+                </td>
+              </tr>
+            ) : (
+              logs.map((log) => (
+                <tr key={log.id}>
+                  <td>{new Date(log.created_at).toLocaleString('vi-VN')}</td>
+                  <td style={{ fontWeight: 500 }}>
+                    {log.recognized ? `${log.employee_code} — ${log.employee_name}` : '—'}
+                  </td>
+                  <td>{log.recognized ? 'Có' : 'Không'}</td>
+                  <td>{(Number(log.confidence) * 100).toFixed(1)}%</td>
+                  <td className="center">{log.access_granted ? '✅' : '❌'}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

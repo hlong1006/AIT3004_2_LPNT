@@ -43,8 +43,16 @@ class Settings(BaseSettings):
     # ── AI Model ──
     model_path: str        = "models/best_model.pth"
     embedding_size: int    = 512
-    ai_threshold: float    = 0.65   # raised from 0.5 to reduce false positives
+    ai_threshold: float    = 0.75
     liveness_enabled: bool = True
+
+    # Fusion 3D landmark (Sprint A2)
+    landmark_3d_enabled: bool = True
+    fusion_weight_2d: float   = 0.7
+    fusion_weight_3d: float   = 0.3
+    landmark_d_max: float     = 5.0
+    antispoof_enabled: bool   = True
+    z_variance_min: float     = 0.0001
 
     # ── JWT ──
     jwt_secret: str         = "your-secret-key-here"

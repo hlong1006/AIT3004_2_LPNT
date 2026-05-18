@@ -9,138 +9,73 @@ from app.config import settings
 @dataclass
 class LivenessResult:
     """Kết quả kiểm tra liveness."""
-    is_live: bool       # True = mặt thật, False = ảnh giả
-    score: float        # 0.0 - 1.0 (càng cao càng thật)
-    message: str        # Mô tả kết quả
+    is_live: bool
+    score: float
+    message: str
 
 
 class LivenessDetector:
     """
-    Anti-spoofing đơn giản dựa trên phân tích texture.
-    Dùng LBP (Local Binary Pattern) để phân biệt
-    mặt người thật vs ảnh in / màn hình điện thoại.
+    Anti-spoofing dùng DeepFace (MiniFASNet bên trong).
+    Cần ảnh gốc full-frame (image_bytes) vì MiniFASNet yêu cầu
+    crop rộng với viền nền — không dùng crop 112×112 của ArcFace.
     """
 
-    def __init__(self, threshold: float = 0.5):
-        self.threshold = threshold
-
-    def check(self, face_array: np.ndarray) -> LivenessResult:
-        """
-        Nhận ảnh khuôn mặt đã crop (numpy BGR 112x112)
-        → trả về LivenessResult.
-        """
-        # Nếu tắt liveness trong config thì bỏ qua
+    def check(self, face_array: np.ndarray, image_bytes: bytes = None) -> LivenessResult:
         if not settings.liveness_enabled:
-            return LivenessResult(
-                is_live=True,
-                score=1.0,
-                message="Liveness check tắt"
-            )
+            return LivenessResult(is_live=True, score=1.0, message="Liveness check tắt")
+
+        if image_bytes is None:
+            print("[Liveness] WARNING: no full image bytes, skipping anti-spoof", flush=True)
+            return LivenessResult(is_live=True, score=1.0, message="Liveness check bỏ qua (không có ảnh gốc)")
 
         try:
-            score = self._compute_liveness_score(face_array)
+            from deepface import DeepFace
 
-            if score >= self.threshold:
+            nparr  = np.frombuffer(image_bytes, np.uint8)
+            img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            if img_bgr is None:
+                raise ValueError("Không decode được ảnh từ image_bytes")
+
+            faces = DeepFace.extract_faces(
+                img_path=img_bgr,
+                anti_spoofing=True,
+                enforce_detection=False,
+                detector_backend="opencv",
+            )
+
+            if not faces:
+                print("[Liveness] score=None is_real=None (DeepFace không detect được mặt)", flush=True)
+                return LivenessResult(is_live=True, score=0.5, message="DeepFace không phát hiện mặt, cho qua")
+
+            face_data       = faces[0]
+            is_real         = face_data.get("is_real", True)
+            antispoof_score = float(face_data.get("antispoof_score", 0.5))
+            print(f"[Liveness] antispoof_score={antispoof_score:.4f} is_real={is_real}", flush=True)
+
+            if is_real:
                 return LivenessResult(
                     is_live=True,
-                    score=round(score, 4),
-                    message="Khuôn mặt thật"
+                    score=round(antispoof_score, 4),
+                    message="Khuôn mặt thật",
                 )
             else:
                 return LivenessResult(
                     is_live=False,
-                    score=round(score, 4),
-                    message="Phát hiện ảnh giả / màn hình"
+                    score=round(antispoof_score, 4),
+                    message="Phát hiện ảnh giả / màn hình",
                 )
 
+        except ValueError as e:
+            if "Spoof detected" in str(e):
+                print(f"[Liveness] Spoof detected (ValueError): {e}", flush=True)
+                return LivenessResult(is_live=False, score=0.0, message="Phát hiện ảnh giả / màn hình")
+            print(f"[Liveness] ValueError: {e}, fallback is_live=True", flush=True)
+            return LivenessResult(is_live=True, score=0.5, message=f"Lỗi kiểm tra: {str(e)}")
         except Exception as e:
-            print(f"[LivenessDetector] Lỗi: {e}")
-            # Nếu lỗi thì cho qua để không block hệ thống
-            return LivenessResult(
-                is_live=True,
-                score=0.0,
-                message=f"Lỗi kiểm tra: {str(e)}"
-            )
-
-    def _compute_liveness_score(self, face_array: np.ndarray) -> float:
-        """
-        Tính liveness score bằng LBP texture analysis.
-
-        Ý tưởng:
-        - Mặt người thật → texture phức tạp, gradient đa dạng
-        - Ảnh in / màn hình → texture đều, ít biến đổi, có moire pattern
-        """
-        # Convert sang grayscale
-        gray = cv2.cvtColor(face_array, cv2.COLOR_BGR2GRAY)
-
-        # ── Phương pháp 1: Laplacian variance (độ sắc nét) ──
-        laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
-        # Ảnh in thường có blur / moire → variance thấp
-        sharpness_score = min(laplacian_var / 500.0, 1.0)
-
-        # ── Phương pháp 2: LBP texture ──
-        lbp_score = self._lbp_score(gray)
-
-        # ── Phương pháp 3: Gradient diversity ──
-        grad_score = self._gradient_diversity(gray)
-
-        # Kết hợp 3 phương pháp (weighted average)
-        final_score = (
-            sharpness_score * 0.3 +
-            lbp_score       * 0.4 +
-            grad_score      * 0.3
-        )
-
-        return float(final_score)
-
-    def _lbp_score(self, gray: np.ndarray) -> float:
-        """
-        LBP (Local Binary Pattern) — đo độ đa dạng texture.
-        Mặt thật có phân bố LBP đều, ảnh giả thường lệch.
-        """
-        h, w  = gray.shape
-        lbp   = np.zeros_like(gray)
-        for i in range(1, h - 1):
-            for j in range(1, w - 1):
-                center   = gray[i, j]
-                code     = 0
-                neighbors = [
-                    gray[i-1, j-1], gray[i-1, j], gray[i-1, j+1],
-                    gray[i,   j+1],
-                    gray[i+1, j+1], gray[i+1, j], gray[i+1, j-1],
-                    gray[i,   j-1],
-                ]
-                for bit, neighbor in enumerate(neighbors):
-                    if neighbor >= center:
-                        code |= (1 << bit)
-                lbp[i, j] = code
-
-        # Tính histogram của LBP
-        hist, _ = np.histogram(lbp, bins=256, range=(0, 256))
-        hist    = hist.astype(float) / hist.sum()
-
-        # Entropy của histogram — càng cao càng đa dạng texture
-        entropy = -np.sum(hist[hist > 0] * np.log2(hist[hist > 0]))
-        # Normalize về 0-1 (max entropy của 256 bins = 8)
-        return min(entropy / 8.0, 1.0)
-
-    def _gradient_diversity(self, gray: np.ndarray) -> float:
-        """
-        Đo độ đa dạng của gradient direction.
-        Mặt thật có gradient đa hướng,
-        ảnh in thường bị nén → gradient đơn điệu.
-        """
-        sobelx = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
-        sobely = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
-
-        # Gradient direction
-        angles   = np.arctan2(sobely, sobelx) * 180 / np.pi
-        hist, _  = np.histogram(angles, bins=36, range=(-180, 180))
-        hist     = hist.astype(float) / (hist.sum() + 1e-6)
-
-        entropy  = -np.sum(hist[hist > 0] * np.log2(hist[hist > 0]))
-        return min(entropy / np.log2(36), 1.0)
+            print(f"[Liveness] {type(e).__name__}: {e}, fallback is_live=True", flush=True)
+            return LivenessResult(is_live=True, score=0.5, message=f"Lỗi kiểm tra: {str(e)}")
 
 
 # Singleton
-liveness_detector = LivenessDetector(threshold=0.5)
+liveness_detector = LivenessDetector()

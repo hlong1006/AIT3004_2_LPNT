@@ -15,24 +15,20 @@ async def lifespan(app: FastAPI):
     # ── STARTUP ──
     print("[Startup] Khởi động hệ thống...")
 
-    # 1. Kết nối PostgreSQL
     from app.db.postgres import Base, engine, ensure_default_admin
     Base.metadata.create_all(bind=engine)
     ensure_default_admin()
     print("[Startup] PostgreSQL")
 
-    # 2. Khởi tạo Qdrant collection
     from app.db.qdrant import init_collection
     init_collection()
     print("[Startup] Qdrant")
 
-    # 3. Khởi tạo MinIO buckets
     from app.db.minio import ensure_bucket_exists
     ensure_bucket_exists(settings.minio_bucket_faces)
     ensure_bucket_exists(settings.minio_bucket_snapshots)
     print("[Startup] MinIO")
 
-    # 4. Load AI models (warm up)
     from app.core.face_detector import face_detector
     from app.core.face_embedder import face_embedder
     print("[Startup] AI Models")

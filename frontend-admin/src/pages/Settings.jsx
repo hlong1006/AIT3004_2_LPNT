@@ -1,19 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
+function thresholdColor(val) {
+  const v = parseFloat(val);
+  if (v < 0.5)   return '#ef4444';
+  if (v <= 0.65) return '#f59e0b';
+  return '#10b981';
+}
+
 const Settings = () => {
   const [threshold, setThreshold] = useState(0.5);
   const [livenessEnabled, setLivenessEnabled] = useState(true);
 
   useEffect(() => {
-    // 🛡️ BẢO MẬT: Kiểm tra xem có vé (Token) chưa? Chưa có thì cút ra ngoài!
     if (!localStorage.getItem('adminToken')) {
       alert("Hãy đăng nhập để có thể xem!");
       window.location.href = '/login';
       return;
     }
 
-    // Nếu có vé rồi thì tải thông số về
     const token = localStorage.getItem('adminToken');
     axios
       .get('http://localhost:8000/api/admin/settings', {
@@ -41,27 +46,31 @@ const Settings = () => {
   };
 
   return (
-    <div style={{ padding: '20px', maxWidth: '500px', margin: '0 auto', fontFamily: 'sans-serif' }}>
-      <h2>⚙️ Cấu Hình Hệ Thống</h2>
-      
-      <div style={{ border: '1px solid #ccc', padding: '20px', borderRadius: '8px', backgroundColor: '#f9f9f9' }}>
-        <label style={{ fontSize: '18px' }}><b>Ngưỡng Threshold: <span style={{ color: 'red' }}>{threshold}</span> </b></label>
-        
-        <p style={{ fontSize: '13px', color: 'gray', marginTop: '10px' }}>
-          * <b>Số nhỏ:</b> Máy dễ nhận ra nhân viên hơn, nhưng coi chừng nhận nhầm người lạ.<br/>
-          * <b>Số lớn:</b> Khắt khe hơn, soi từng lỗ chân lông mới mở cửa.<br/>
-          <i>Mặc định an toàn: 0.6</i>
+    <div className="page-sm">
+      <h2 className="page-title">⚙️ Cấu Hình Hệ Thống</h2>
+
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>Ngưỡng nhận diện</span>
+          <span className="settings-value" style={{ color: thresholdColor(threshold), transition: 'color 0.15s' }}>{threshold}</span>
+        </div>
+
+        <p className="settings-hint">
+          <strong>Số nhỏ:</strong> dễ nhận ra nhân viên hơn, nhưng dễ nhận nhầm người lạ.<br />
+          <strong>Số lớn:</strong> kiểm tra kỹ hơn, có thể không nhận ra nhân viên nếu điều kiện ảnh không tốt.<br />
+          <em>Mặc định an toàn: 0.75</em>
         </p>
-        
-        {/* Thanh trượt */}
-        <input 
-          type="range" 
-          min="0.1" max="1.0" step="0.05" 
-          value={threshold} 
-          onChange={(e) => setThreshold(e.target.value)} 
-          style={{ width: '100%', cursor: 'pointer', marginTop: '15px' }}
+
+        <input
+          className="settings-slider"
+          type="range"
+          min="0.1" max="1.0" step="0.05"
+          value={threshold}
+          onChange={(e) => setThreshold(e.target.value)}
+          style={{ accentColor: thresholdColor(threshold) }}
         />
-        <label style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
+
+        <label className="toggle-row">
           <input
             type="checkbox"
             checked={livenessEnabled}
@@ -69,8 +78,8 @@ const Settings = () => {
           />
           Bật chống giả mạo (liveness)
         </label>
-        
-        <button onClick={handleSave} style={{ marginTop: '20px', padding: '10px 20px', background: '#007bff', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+
+        <button className="btn btn-primary" onClick={handleSave} style={{ marginTop: 20, alignSelf: 'flex-start' }}>
           💾 Lưu Cài Đặt
         </button>
       </div>

@@ -7,6 +7,7 @@ from typing import Optional
 from app.db.postgres import get_db, Employee, AccessLog
 from app.api.routes.auth import get_current_admin
 from app.config import settings
+from app.services.enrollment_service import delete_employee_completely
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -101,9 +102,14 @@ def delete_employee(
     if not employee:
         raise HTTPException(404, "Không tìm thấy nhân viên")
 
-    db.delete(employee)
-    db.commit()
-    return {"success": True, "message": "Đã xóa nhân viên"}
+    emp_code = employee.code
+    emp_name = employee.name
+    delete_employee_completely(emp_code, db)
+    return {
+        "success": True,
+        "message": f"Đã xóa nhân viên {emp_name}",
+        "deleted": {"emp_code": emp_code, "name": emp_name},
+    }
 
 
 # ── Access Logs ──
@@ -114,17 +120,17 @@ def get_logs(
     db: Session         = Depends(get_db),
     _                   = Depends(get_current_admin)
 ):
-    query = db.query(AccessLog).order_by(
-        AccessLog.created_at.desc()
-    )
+    query = db.query(AccessLog).order_by(AccessLog.created_at.desc())
     if person_id:
         query = query.filter(AccessLog.person_id == person_id)
 
-    logs = query.limit(limit).all()
+    rows = query.limit(limit).all()
     return [
         {
             "id":             str(l.id),
             "person_id":      str(l.person_id) if l.person_id else None,
+            "employee_code":  l.employee_code,
+            "employee_name":  l.employee_name,
             "recognized":     l.recognized,
             "confidence":     l.confidence,
             "camera_id":      l.camera_id,
@@ -132,7 +138,7 @@ def get_logs(
             "snapshot_key":   l.snapshot_key,
             "created_at":     str(l.created_at)
         }
-        for l in logs
+        for l in rows
     ]
 
 

@@ -27,27 +27,25 @@ Thumbs.db
 compose-resolved.yml
 *.log
 
-# Test artifacts từ session debug
+# Test artifacts
 localhost_root.html
 port5173.html
 test.html
 _inspect_pth.py
 
-# Claude Code session data
-.claude/
+# Runtime artifacts
+celerybeat-schedule
+.deepface
 
-# Models lớn (TUỲ — xem note bên dưới)
-# models/*.pth
+# Dataset 
+dataset/
 
 # Data nhạy cảm
 .env
 .env.local
 *.env
 
-# Database dumps (nếu bạn từng export)
+# Database dumps
 *.sql
 *.tar.gz
 *.dump
-
-# Misc
-phan_cua_truong/

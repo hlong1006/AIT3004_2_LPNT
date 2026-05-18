@@ -12,12 +12,26 @@ RUN apt-get update && apt-get install -y \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
+# Unbuffer Python stdout/stderr so prints appear immediately in docker logs
+ENV PYTHONUNBUFFERED=1
+
 # Thư mục làm việc
 WORKDIR /app
+RUN mkdir -p /app/models
 
 # Copy requirements trước (tận dụng Docker cache)
 COPY requirements.txt .
+
+# Cài torch + torchvision bản CUDA 12.1 TRƯỚC requirements.txt
+# (nếu đặt sau, pip thấy 2.2.2 đã thỏa mãn → giữ CPU wheel)
+RUN pip install --no-cache-dir torch==2.2.2 torchvision==0.17.2 \
+    --index-url https://download.pytorch.org/whl/cu121
+
+# Cài phần còn lại (torch đã ở bản CUDA → pip giữ nguyên)
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Verify torch CUDA được cài đúng (sẽ báo lỗi build nếu sai)
+RUN python -c "import torch; v = torch.__version__; print('[Verify] torch:', v); assert '+cu' in v, f'CUDA wheel not installed: {v}'"
 
 # Copy toàn bộ source code
 COPY . .

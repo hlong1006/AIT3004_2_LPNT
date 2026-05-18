@@ -1,6 +1,7 @@
 # backend/app/api/routes/enrollment.py
 
-from typing import List
+from typing import List, Optional
+import json
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
@@ -16,12 +17,13 @@ router = APIRouter(prefix="/api/enroll", tags=["enrollment"])
 
 @router.post("/")
 async def enroll_face(
-    person_id: str           = Form(...),
-    name: str                = Form(...),
-    images: List[UploadFile] = File(...),
-    force: bool              = Form(False),
-    db: Session              = Depends(get_db),
-    _                        = Depends(get_current_admin),
+    person_id: str            = Form(...),
+    name: str                 = Form(...),
+    images: List[UploadFile]  = File(...),
+    force: bool               = Form(False),
+    landmarks: Optional[str]  = Form(None),
+    db: Session               = Depends(get_db),
+    _                         = Depends(get_current_admin),
 ):
     """
     Đăng ký khuôn mặt (1–10 ảnh, nhiều góc).
@@ -45,12 +47,25 @@ async def enroll_face(
     if total_size > 50 * 1024 * 1024:
         raise HTTPException(400, "Tổng dung lượng ảnh vượt quá 50MB")
 
+    landmarks_list = None
+    if landmarks:
+        try:
+            landmarks_list = json.loads(landmarks)
+        except Exception:
+            raise HTTPException(400, "landmarks phải là JSON hợp lệ")
+        if len(landmarks_list) != len(images_bytes):
+            raise HTTPException(
+                400,
+                f"Số landmarks ({len(landmarks_list)}) không khớp số ảnh ({len(images_bytes)})"
+            )
+
     result = enrollment_service.enroll(
         images_bytes=images_bytes,
         person_code=person_id,
         name=name,
         force=force,
         db=db,
+        landmarks_list=landmarks_list,
     )
 
     return {
@@ -100,10 +115,7 @@ def delete_face(
     from app.db.qdrant import delete_by_person
     from app.db.postgres import FaceImage
 
-    # Xóa trong Qdrant
     delete_by_person(person_id)
-
-    # Xóa trong PostgreSQL
     db.query(FaceImage).filter(
         FaceImage.person_id == person_id
     ).delete()

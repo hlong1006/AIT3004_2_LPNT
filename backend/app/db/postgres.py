@@ -47,6 +47,8 @@ class AccessLog(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     person_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+    employee_code: Mapped[str | None] = mapped_column(String(64),  nullable=True)
+    employee_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     recognized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     snapshot_key: Mapped[str | None] = mapped_column(String(512), nullable=True)

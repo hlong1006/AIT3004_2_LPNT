@@ -29,6 +29,7 @@ def upsert_vector(
     code: str | None = None,
     name: str | None = None,
     image_index: int | None = None,
+    landmarks: list | None = None,
 ) -> str:
     point_id = str(uuid.uuid4())
     payload: dict = {"person_id": person_id}
@@ -38,6 +39,13 @@ def upsert_vector(
         payload["name"] = name
     if image_index is not None:
         payload["image_index"] = image_index
+    if landmarks is not None:
+        # Flat list 1434 floats: [x0,y0,z0, x1,y1,z1, ...]
+        payload["landmarks_3d"] = [
+            coord
+            for lm in landmarks
+            for coord in (lm["x"], lm["y"], lm["z"])
+        ]
     qdrant_client.upsert(
         collection_name=settings.qdrant_collection,
         points=[

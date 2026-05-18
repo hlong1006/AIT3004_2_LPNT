@@ -91,6 +91,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       MODEL_PATH: /app/models/best_model.pth
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-here}
       TZ: Asia/Ho_Chi_Minh
     restart: unless-stopped
 
@@ -171,8 +172,6 @@ services:
       context: ./frontend-user
     depends_on:
       - backend
-    ports:
-      - "5173:80"
     restart: unless-stopped
 
   # ─────────────────────────────────────────────

@@ -38,6 +38,8 @@ class FaceEmbedder:
             transforms.Normalize([0.5]*3, [0.5]*3)
         ])
         print(f"[FaceEmbedder] Dùng: {self.device}")
+        if self.device.type == "cuda":
+            print(f"[FaceEmbedder] GPU: {torch.cuda.get_device_name(0)}")
 
     def _load_model(self) -> FaceNet:
         """Load best_model.pth từ đường dẫn trong config."""
@@ -57,18 +59,14 @@ class FaceEmbedder:
         Nhận ảnh khuôn mặt đã crop (numpy BGR 112x112)
         → trả về embedding vector 512 chiều.
         """
-        # BGR → RGB → PIL
-        rgb   = cv2.cvtColor(face_array, cv2.COLOR_BGR2RGB)
-        pil   = Image.fromarray(rgb)
-
-        # Transform → tensor
+        rgb    = cv2.cvtColor(face_array, cv2.COLOR_BGR2RGB)
+        pil    = Image.fromarray(rgb)
         tensor = self.transform(pil).unsqueeze(0).to(self.device)
 
         with torch.no_grad():
             embedding = self.model(tensor)
 
-        return embedding[0].cpu().tolist()  # list 512 float
+        return embedding[0].cpu().tolist()
 
 
-# Singleton
 face_embedder = FaceEmbedder()
