@@ -17,7 +17,6 @@ const Users = () => {
     }
   };
 
-  // Vừa vào trang là tự động chạy hàm lấy danh sách
   useEffect(() => {
     fetchUsers();
   }, []);
@@ -29,8 +28,6 @@ const Users = () => {
       try {
         await api.delete(`/api/admin/employees/${id}`);
         alert(`✅ Đã đuổi việc ${name} thành công!`);
-        
-        // Gọi lại hàm fetchUsers để bảng tự động cập nhật lại danh sách mới
         fetchUsers();
       } catch (error) {
         alert("Lỗi khi xóa: " + error.message);

@@ -7,7 +7,6 @@ const KnowledgeBase = () => {
   const [statusMsg, setStatusMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Lấy danh sách tài liệu
   const fetchDocs = async () => {
     try {
       const res = await axios.get('http://localhost:8000/api/knowledge/documents');

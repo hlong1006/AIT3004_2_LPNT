@@ -2,10 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const MAX_CAPTURES = 10;
 
-/**
- * Webcam capture cho đăng ký khuôn mặt — chụp nhiều góc (tối đa 10 ảnh).
- * Gọi onChange(files) mỗi khi danh sách ảnh chụp thay đổi.
- */
 export default function CameraCapture({ onChange, disabled = false }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);

@@ -6,14 +6,12 @@ const Settings = () => {
   const [livenessEnabled, setLivenessEnabled] = useState(true);
 
   useEffect(() => {
-    // 🛡️ BẢO MẬT: Kiểm tra xem có vé (Token) chưa? Chưa có thì cút ra ngoài!
     if (!localStorage.getItem('adminToken')) {
       alert("Hãy đăng nhập để có thể xem!");
       window.location.href = '/login';
       return;
     }
 
-    // Nếu có vé rồi thì tải thông số về
     api
       .get('/api/admin/settings')
       .then((res) => {
