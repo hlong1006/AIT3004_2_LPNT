@@ -28,7 +28,7 @@ RUN pip install --no-cache-dir torch==2.2.2 torchvision==0.17.2 \
     --index-url https://download.pytorch.org/whl/cu121
 
 # Cài phần còn lại (torch đã ở bản CUDA → pip giữ nguyên)
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --default-timeout=1000 --no-cache-dir -r requirements.txt
 
 # Verify torch CUDA được cài đúng (sẽ báo lỗi build nếu sai)
 RUN python -c "import torch; v = torch.__version__; print('[Verify] torch:', v); assert '+cu' in v, f'CUDA wheel not installed: {v}'"

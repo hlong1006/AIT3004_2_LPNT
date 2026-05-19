@@ -5,6 +5,7 @@ import Enrollment from './pages/Enrollment';
 import Users from './pages/User';
 import Settings from './pages/Settings';
 import AccessLogs from './pages/AccessLogs';
+import Admins from './pages/Admins';
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('adminToken');
@@ -30,6 +31,7 @@ function App() {
           <NavLink to="/enrollment" className={navClass}>➕ Đăng Ký Mới</NavLink>
           <NavLink to="/logs"       className={navClass}>📋 Lịch sử ra vào</NavLink>
           <NavLink to="/settings"   className={navClass}>⚙️ Cài Đặt</NavLink>
+          <NavLink to="/admins"     className={navClass}>🔐 Tài Khoản</NavLink>
           <button onClick={handleLogout} className="nav-logout">Đăng Xuất</button>
         </nav>
       )}
@@ -41,6 +43,7 @@ function App() {
         <Route path="/users"      element={<ProtectedRoute><Users /></ProtectedRoute>} />
         <Route path="/logs"       element={<ProtectedRoute><AccessLogs /></ProtectedRoute>} />
         <Route path="/settings"   element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+        <Route path="/admins"     element={<ProtectedRoute><Admins /></ProtectedRoute>} />
 
       </Routes>
     </div>

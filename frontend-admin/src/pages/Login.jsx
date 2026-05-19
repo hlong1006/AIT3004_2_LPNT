@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { api } from '../api';
 
 const Login = () => {
   const [username, setUsername] = useState('');
@@ -20,7 +20,7 @@ const Login = () => {
     formData.append('password', password);
 
     try {
-      const res = await axios.post('http://localhost:8000/api/auth/login', formData);
+      const res = await api.post('/api/auth/login', formData);
       localStorage.setItem('adminToken', res.data.access_token);
       alert('Đăng nhập thành công!');
       window.location.href = '/users';
@@ -42,7 +42,8 @@ const Login = () => {
               value={username}
               onChange={e => setUsername(e.target.value)}
               required
-              placeholder="admin"
+              autoComplete="username"
+              placeholder="Nhập tên đăng nhập"
             />
           </div>
           <div className="form-group">
@@ -53,7 +54,8 @@ const Login = () => {
               value={password}
               onChange={e => setPassword(e.target.value)}
               required
-              placeholder="••••••••"
+              autoComplete="current-password"
+              placeholder="Nhập mật khẩu"
             />
           </div>
           <button type="submit" className="btn btn-primary btn-lg" style={{ marginTop: 4 }}>

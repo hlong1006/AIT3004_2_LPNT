@@ -90,6 +90,10 @@ def ensure_default_admin() -> None:
     try:
         admin = db.query(Admin).filter(Admin.username == "admin").first()
         if admin:
+            # Sửa hash cũ (pbkdf2/plain) không tương thích bcrypt
+            if pwd_context.identify(admin.password_hash) != "bcrypt":
+                admin.set_password("admin123")
+                db.commit()
             return
         admin = Admin(username="admin")
         admin.set_password("admin123")

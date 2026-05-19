@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
-from app.db.postgres import get_db, Employee, AccessLog
+from app.db.postgres import get_db, Employee, AccessLog, Admin
 from app.api.routes.auth import get_current_admin
 from app.config import settings
 from app.services.enrollment_service import delete_employee_completely
@@ -23,6 +23,80 @@ class EmployeeUpdate(BaseModel):
     name: Optional[str]      = None
     department: Optional[str] = None
     is_active: Optional[bool] = None
+
+
+class AdminCreate(BaseModel):
+    username: str
+    password: str
+
+
+# ── Admin accounts ──
+@router.get("/admins")
+def list_admins(
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin),
+):
+    admins = db.query(Admin).order_by(Admin.created_at.asc()).all()
+    return [
+        {
+            "id": str(a.id),
+            "username": a.username,
+            "is_active": a.is_active,
+            "created_at": str(a.created_at),
+            "is_self": str(a.id) == str(current_admin.id),
+        }
+        for a in admins
+    ]
+
+
+@router.post("/admins")
+def create_admin(
+    body: AdminCreate,
+    db: Session = Depends(get_db),
+    _current_admin: Admin = Depends(get_current_admin),
+):
+    username = body.username.strip()
+    if len(username) < 3:
+        raise HTTPException(400, "Tên đăng nhập phải có ít nhất 3 ký tự")
+    if len(body.password) < 6:
+        raise HTTPException(400, "Mật khẩu phải có ít nhất 6 ký tự")
+
+    existing = db.query(Admin).filter(Admin.username == username).first()
+    if existing:
+        raise HTTPException(400, f"Tài khoản '{username}' đã tồn tại")
+
+    admin = Admin(username=username)
+    admin.set_password(body.password)
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+    return {
+        "success": True,
+        "id": str(admin.id),
+        "username": admin.username,
+    }
+
+
+@router.delete("/admins/{admin_id}")
+def delete_admin(
+    admin_id: str,
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin),
+):
+    if str(current_admin.id) == admin_id:
+        raise HTTPException(400, "Không thể xóa tài khoản đang đăng nhập")
+
+    admin = db.query(Admin).filter(Admin.id == admin_id).first()
+    if not admin:
+        raise HTTPException(404, "Không tìm thấy tài khoản admin")
+
+    total = db.query(Admin).count()
+    if total <= 1:
+        raise HTTPException(400, "Phải giữ ít nhất một tài khoản admin")
+
+    db.delete(admin)
+    db.commit()
+    return {"success": True, "message": f"Đã xóa tài khoản {admin.username}"}
 
 
 # ── Employee CRUD ──

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { api, authHeaders } from '../api';
 
 const Users = () => {
   const [users, setUsers] = useState([]);
@@ -7,9 +7,8 @@ const Users = () => {
 
   const fetchUsers = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      const response = await axios.get('http://localhost:8000/api/admin/employees', {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await api.get('/api/admin/employees', {
+        headers: authHeaders(),
       });
       setUsers(response.data);
       setLoading(false);
@@ -26,9 +25,8 @@ const Users = () => {
   const handleDelete = async (id, name) => {
     if (window.confirm(`Bạn có chắc chắn muốn đuổi việc ${name} và xóa nhận diện khuôn mặt không?`)) {
       try {
-        const token = localStorage.getItem('adminToken');
-        await axios.delete(`http://localhost:8000/api/admin/employees/${id}`, {
-          headers: { Authorization: `Bearer ${token}` },
+        await api.delete(`/api/admin/employees/${id}`, {
+          headers: authHeaders(),
         });
         alert(`✅ Đã đuổi việc ${name} thành công!`);
         fetchUsers();

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { api, authHeaders } from '../api';
 
 function thresholdColor(val) {
   const v = parseFloat(val);
@@ -19,10 +19,9 @@ const Settings = () => {
       return;
     }
 
-    const token = localStorage.getItem('adminToken');
-    axios
-      .get('http://localhost:8000/api/admin/settings', {
-        headers: { Authorization: `Bearer ${token}` },
+    api
+      .get('/api/admin/settings', {
+        headers: authHeaders(),
       })
       .then((res) => {
         setThreshold(res.data.ai_threshold ?? 0.5);
@@ -33,11 +32,10 @@ const Settings = () => {
 
   const handleSave = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      await axios.put(
-        'http://localhost:8000/api/admin/settings',
+      await api.put(
+        '/api/admin/settings',
         { ai_threshold: parseFloat(threshold), liveness_enabled: livenessEnabled },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: authHeaders() }
       );
       alert('Đã lưu cấu hình mới thành công!');
     } catch (error) {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { api, authHeaders } from '../api';
 
 const AccessLogs = () => {
   const [logs, setLogs] = useState([]);
@@ -7,9 +7,8 @@ const AccessLogs = () => {
 
   const fetchLogs = async () => {
     try {
-      const token = localStorage.getItem('adminToken');
-      const response = await axios.get('http://localhost:8000/api/admin/logs?limit=100', {
-        headers: { Authorization: `Bearer ${token}` },
+      const response = await api.get('/api/admin/logs?limit=100', {
+        headers: authHeaders(),
       });
       setLogs(response.data);
     } catch (error) {

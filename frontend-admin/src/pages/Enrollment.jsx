@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import { api, authHeaders } from '../api';
 import MultiAngleCapture from '../components/MultiAngleCapture';
 
 function parseError(err) {
@@ -69,9 +69,8 @@ const Enrollment = () => {
     try {
       const doneEmpCode = empCode;
       const doneName    = name;
-      const token = localStorage.getItem('adminToken');
-      const res = await axios.post('http://localhost:8000/api/enroll/', formData, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await api.post('/api/enroll/', formData, {
+        headers: authHeaders(),
       });
       resetAll();
       setSuccessMessage(
