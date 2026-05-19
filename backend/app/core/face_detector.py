@@ -3,15 +3,12 @@
 import cv2
 import numpy as np
 import tensorflow as tf
-tf.config.set_visible_devices([], 'GPU')   # MTCNN giữ CPU, nhường GPU cho ArcFace
+tf.config.set_visible_devices([], 'GPU') 
 from deepface import DeepFace
 from dataclasses import dataclass
 from typing import Optional
 
-DETECTOR_BACKEND = "mtcnn"   # Was: "opencv" - mtcnn gives 5 landmarks for proper ArcFace alignment
-
-# Oval gate — khớp với .face-oval-guide trên Kiosk (30% wide × 72% tall, container 16:9)
-# Tọa độ normalize [0,1]: tâm (0.5, 0.5), bán trục ngang rx=0.15, dọc ry=0.36
+DETECTOR_BACKEND = "mtcnn"  
 OVAL_GATE = {"cx": 0.5, "cy": 0.5, "rx": 0.15, "ry": 0.36}
 
 

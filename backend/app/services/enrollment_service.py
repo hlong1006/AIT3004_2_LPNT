@@ -44,20 +44,17 @@ def delete_employee_completely(emp_code: str, db: Session) -> None:
     face_images   = db.query(FaceImage).filter(FaceImage.person_id == employee_uuid).all()
     minio_keys    = [fi.minio_key for fi in face_images if fi.minio_key]
 
-    # Step 1: Qdrant — tolerant (collection có thể rỗng hoặc không tồn tại)
     try:
         delete_by_person(employee_uuid)
     except Exception as e:
         logger.warning("[Delete] Qdrant delete failed for %s: %s", emp_code, e)
 
-    # Step 2: MinIO — tolerant per-file
     for key in minio_keys:
         try:
             delete_object(key, folder="faces")
         except Exception as e:
             logger.warning("[Delete] MinIO delete failed for %s: %s", key, e)
 
-    # Step 3: Postgres — KHÔNG tolerant, đây là step bắt buộc
     db.delete(employee)
     db.commit()
     logger.info(
