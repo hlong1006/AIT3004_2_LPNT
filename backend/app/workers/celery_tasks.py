@@ -1,7 +1,16 @@
 # backend/app/workers/celery_tasks.py
 
 from celery import Celery
+from celery.signals import worker_process_init
 from app.config import settings
+
+
+@worker_process_init.connect
+def _ensure_postgres_tables(**_kwargs) -> None:
+    """Tạo bảng (access_logs, …) nếu backend chưa từng khởi động thành công."""
+    from app.db.postgres import Base, engine
+
+    Base.metadata.create_all(bind=engine)
 
 # ── Khởi tạo Celery ──
 celery_app = Celery(

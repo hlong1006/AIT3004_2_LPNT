@@ -1,0 +1,188 @@
+.enroll-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px;
+  font-family: system-ui, sans-serif;
+}
+
+.enroll-subtitle {
+  color: #555;
+  margin-bottom: 20px;
+}
+
+.mode-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.mode-tabs .tab {
+  flex: 1;
+  padding: 10px 16px;
+  border: 1px solid #ccc;
+  background: #f8f9fa;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.mode-tabs .tab.active {
+  background: #007bff;
+  color: #fff;
+  border-color: #007bff;
+}
+
+.enroll-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-row label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.form-row input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.capture-section {
+  border: 1px solid #e0e0e0;
+  border-radius: 10px;
+  padding: 16px;
+  background: #fafafa;
+}
+
+.file-upload input[type='file'] {
+  margin-top: 8px;
+  width: 100%;
+}
+
+.file-count {
+  margin-top: 8px;
+  color: #007bff;
+  font-weight: 600;
+}
+
+.btn-submit {
+  padding: 12px;
+  background: #28a745;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.status-msg {
+  margin-top: 16px;
+  font-weight: 600;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f0f0f0;
+}
+
+/* Camera capture */
+.camera-capture .camera-status {
+  color: #444;
+  margin-bottom: 12px;
+}
+
+.camera-stage {
+  position: relative;
+  background: #111;
+  border-radius: 10px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  max-height: 360px;
+}
+
+.camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.camera-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.camera-actions .btn {
+  padding: 10px 18px;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.camera-actions .btn-primary {
+  background: #007bff;
+  color: #fff;
+}
+
+.camera-actions .btn-secondary {
+  background: #6c757d;
+  color: #fff;
+}
+
+.camera-actions .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gallery-hint {
+  font-size: 0.9rem;
+  color: #666;
+  margin: 12px 0 8px;
+}
+
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.thumb {
+  position: relative;
+  width: 96px;
+  height: 96px;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 2px solid #007bff;
+}
+
+.thumb-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: #dc3545;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}

@@ -9,8 +9,8 @@ import numpy as np
 from PIL import Image
 
 
-ROOT = Path(__file__).resolve().parents[2]
-BACKEND_DIR = ROOT / "backend"
+# tests/ nằm trong backend/ — parents[1] đúng cả khi chạy local và trong container (/app)
+BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 

@@ -7,10 +7,18 @@ services:
       POSTGRES_DB: facerecog
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: password
+      TZ: Asia/Ho_Chi_Minh
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d facerecog"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
 
   qdrant:
     image: qdrant/qdrant:v1.9.2
@@ -18,6 +26,7 @@ services:
       - "6333:6333"
     volumes:
       - qdrant_data:/qdrant/storage
+    restart: unless-stopped
 
   minio:
     image: minio/minio:latest
@@ -30,25 +39,37 @@ services:
       - "9001:9001"
     volumes:
       - minio_data:/data
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
 
   backend:
     build:
       context: ./backend
     depends_on:
-      - postgres
-      - qdrant
-      - minio
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      minio:
+        condition: service_started
     ports:
       - "8000:8000"
     volumes:
+      # models nằm trong backend/models/ — không mount ./models để tránh che best_model.pth
       - ./backend:/app
-      - ./models:/app/models
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
@@ -62,22 +83,99 @@ services:
       MINIO_SECRET_KEY: minioadmin123
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      MODEL_PATH: /app/models/best_model.pth
+      TZ: Asia/Ho_Chi_Minh
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    command: celery -A app.workers.celery_tasks worker --loglevel=info -Q celery,enroll,maintenance
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      minio:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: facerecog
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MODEL_PATH: /app/models/best_model.pth
+      TZ: Asia/Ho_Chi_Minh
+    restart: unless-stopped
+
+  beat:
+    build:
+      context: ./backend
+    command: celery -A app.workers.celery_tasks beat --loglevel=info
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: facerecog
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin123
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      MODEL_PATH: /app/models/best_model.pth
+      TZ: Asia/Ho_Chi_Minh
+    restart: unless-stopped
 
   frontend-user:
     build:
       context: ./frontend-user
+    command: ["nginx", "-g", "daemon off;"]
     depends_on:
       - backend
     ports:
-      - "5173:5173"
+      - "5173:80"
+    restart: unless-stopped
 
   frontend-admin:
     build:
       context: ./frontend-admin
+    command: ["nginx", "-g", "daemon off;"]
     depends_on:
       - backend
     ports:
-      - "5174:5173"
+      - "5174:80"
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend-user
+      - frontend-admin
+    restart: unless-stopped
 
 volumes:
   postgres_data:
