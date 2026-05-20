@@ -203,7 +203,23 @@ services:
       - frontend-admin
     restart: unless-stopped
 
+  # ─────────────────────────────────────────────
+  #  CLOUDFLARE TUNNEL
+  # ─────────────────────────────────────────────
 
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflare:/etc/cloudflared:ro
+    depends_on:
+      - nginx
+    restart: unless-stopped
+  
+
+# ─────────────────────────────────────────────
+#  VOLUMES KẾT THÚC
+# ─────────────────────────────────────────────
 volumes:
   postgres_data:
   qdrant_data:
