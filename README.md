@@ -164,6 +164,76 @@ Các tham số (JWT secret, thông tin kết nối CSDL, ...) được quản l�
 └── .env.example            # Mẫu biến môi trường
 ```
 
+## Sao lưu dữ liệu định kỳ
+
+Hệ thống tự backup lúc **3:00** mỗi ngày (Celery Beat → worker), sau tác vụ dọn snapshot (2:00).
+
+| Thành phần | Nội dung backup |
+|------------|-----------------|
+| PostgreSQL | `postgres.dump` (pg_dump custom format) |
+| Qdrant | Snapshot collection embedding |
+| MinIO | Toàn bộ bucket ảnh khuôn mặt + snapshot |
+
+File lưu trên **máy host** tại thư mục bạn cấu hình qua `BACKUP_HOST_DIR` (mặc định `./backups` trong repo):
+
+```
+<BACKUP_HOST_DIR>/
+  20260521_030000/
+    manifest.json
+    postgres.dump
+    qdrant_face_embeddings.snapshot
+    minio/
+      face-images/...
+      snapshots/...
+```
+
+Ví dụ đổi sang ổ D: trong `.env`: `BACKUP_HOST_DIR=D:/Backups/facerecog` rồi `docker compose up -d worker`.
+
+Mỗi bản có `manifest.json`; bản cũ hơn `BACKUP_RETENTION_DAYS` ngày **tự xóa** sau mỗi lần backup.
+
+**Xóa thủ công** (Windows): xóa hẳn thư mục trong `backups\`, ví dụ `backups\20260521_111546\`, hoặc xóa tất cả:
+
+```powershell
+Remove-Item -Recurse -Force .\backups\*
+```
+
+**Ảnh MinIO:** mặc định `BACKUP_INCLUDE_MINIO=false` — backup **không** copy ảnh (nhẹ ~vài chục MB). Ảnh gốc vẫn nằm trong volume Docker `minio_data`. Chỉ bật `BACKUP_INCLUDE_MINIO=true` nếu cần bản sao ảnh đầy đủ (mỗi ngày ≈ nhân đôi dung lượng × số ngày giữ).
+
+**Biến môi trường** (xem `.env.example`):
+
+- `BACKUP_ENABLED` — bật/tắt (mặc định `true`)
+- `BACKUP_HOST_DIR` — thư mục trên máy host (mặc định `./backups`)
+- `BACKUP_DIR` — đường dẫn trong container (mặc định `/backups`, phải khớp mount)
+- `BACKUP_RETENTION_DAYS` — số ngày giữ bản backup (gợi ý `3`–`7` nếu ít ổ đĩa)
+- `BACKUP_INCLUDE_MINIO` — `false` = không copy ảnh vào backup
+
+**Chạy backup ngay (không đợi lịch):**
+
+```bash
+docker compose exec worker celery -A app.workers.celery_tasks call backup_task
+# hoặc
+docker compose exec worker python /scripts/run_backup.py
+```
+
+**Khôi phục** (cần rebuild image worker nếu vừa thêm `postgresql-client`; nên dừng traffic API trước):
+
+```bash
+docker compose exec worker python /scripts/restore_backup.py /backups/20260521_030000 -y
+```
+
+### Backup lên Google Drive (tùy chọn)
+
+Có thể upload tự động file `facerecog_backup_*.tar.gz` lên folder Drive sau mỗi lần backup local.
+
+1. Tạo Service Account + bật Drive API (Google Cloud)
+2. Chia sẻ folder Drive cho email Service Account (Editor)
+3. Đặt JSON vào `secrets/gdrive-service-account.json`
+4. Trong `.env`: `GOOGLE_DRIVE_ENABLED=true` và `GOOGLE_DRIVE_FOLDER_ID=...`
+
+Hướng dẫn chi tiết: [docs/BACKUP_GOOGLE_DRIVE.md](docs/BACKUP_GOOGLE_DRIVE.md)
+
+Khuyến nghị: vẫn giữ backup local (`backups/`) — Drive là bản sao off-site.
+
 ## Dừng hệ thống
 
 ```bash

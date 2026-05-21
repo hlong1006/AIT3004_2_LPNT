@@ -1,7 +1,9 @@
 # backend/app/config.py
 
-from pydantic_settings import BaseSettings
 from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
 
@@ -58,6 +60,33 @@ class Settings(BaseSettings):
     jwt_secret: str         = "your-secret-key-here"
     jwt_algorithm: str      = "HS256"
     jwt_expire_minutes: int = 60 * 24  # 1 ngày
+
+    # ── Backup định kỳ ──
+    backup_enabled: bool = True
+    backup_dir: str = "/backups"
+    backup_retention_days: int = 14
+    # false = chỉ PostgreSQL + Qdrant (~vài chục MB); ảnh gốc vẫn ở volume MinIO
+    backup_include_minio: bool = Field(
+        default=False,
+        validation_alias="BACKUP_INCLUDE_MINIO",
+    )
+
+    # ── Google Drive (upload sau backup local) ──
+    gdrive_enabled: bool = Field(default=False, validation_alias="GOOGLE_DRIVE_ENABLED")
+    gdrive_credentials_path: str = Field(
+        default="/secrets/gdrive-service-account.json",
+        validation_alias="GOOGLE_DRIVE_CREDENTIALS",
+    )
+    gdrive_folder_id: str = Field(default="", validation_alias="GOOGLE_DRIVE_FOLDER_ID")
+    # oauth = Gmail cá nhân (khuyến nghị) | service_account = Workspace Shared Drive
+    gdrive_auth_mode: str = Field(
+        default="oauth",
+        validation_alias="GOOGLE_DRIVE_AUTH_MODE",
+    )
+    gdrive_oauth_token_path: str = Field(
+        default="/secrets/gdrive-oauth-token.json",
+        validation_alias="GOOGLE_DRIVE_OAUTH_TOKEN",
+    )
 
     # ── App ──
     app_name: str  = "Face Recognition System"

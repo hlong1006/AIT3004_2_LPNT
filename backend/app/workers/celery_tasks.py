@@ -20,6 +20,7 @@ celery_app.conf.update(
         "app.workers.celery_tasks.enroll_face_task":   {"queue": "enroll"},
         "app.workers.celery_tasks.cleanup_task":        {"queue": "maintenance"},
         "app.workers.celery_tasks.daily_report_task":   {"queue": "maintenance"},
+        "app.workers.celery_tasks.backup_task":         {"queue": "maintenance"},
     }
 )
 
@@ -165,6 +166,40 @@ def daily_report_task():
         return {"success": False, "error": str(e)}
 
 
+# ── Task 4: Sao lưu dữ liệu định kỳ ──
+@celery_app.task(name="backup_task")
+def backup_task():
+    """
+    Sao lưu PostgreSQL, Qdrant và MinIO.
+    Chạy tự động lúc 3h sáng mỗi ngày (sau cleanup 2h).
+    """
+    from app.services.backup_service import run_full_backup
+
+    result = run_full_backup()
+    if result.get("success"):
+        if result.get("skipped"):
+            print("[Backup] Đã tắt (BACKUP_ENABLED=false)")
+        else:
+            gdrive = result.get("gdrive") or {}
+            gdrive_msg = ""
+            if gdrive.get("skipped"):
+                pass
+            elif gdrive.get("success"):
+                up = gdrive.get("uploaded") or {}
+                gdrive_msg = f", Drive: {up.get('name', 'OK')}"
+            elif settings.gdrive_enabled:
+                gdrive_msg = f", Drive LỖI: {gdrive.get('error')}"
+            print(
+                f"[Backup] OK — {result.get('backup_dir')} "
+                f"({result.get('size_bytes', 0) // 1024} KB), "
+                f"đã xóa {result.get('old_backups_removed', 0)} bản cũ local"
+                f"{gdrive_msg}"
+            )
+    else:
+        print(f"[Backup] Lỗi — {result.get('error')}")
+    return result
+
+
 # ── Lịch chạy tự động (Celery Beat) ──
 from celery.schedules import crontab
 
@@ -178,5 +213,10 @@ celery_app.conf.beat_schedule = {
     "daily-report": {
         "task":     "daily_report_task",
         "schedule": crontab(hour=23, minute=59)
-    }
+    },
+    # Sao lưu lúc 3h sáng mỗi ngày (sau cleanup 2h)
+    "nightly-backup": {
+        "task":     "backup_task",
+        "schedule": crontab(hour=3, minute=0)
+    },
 }

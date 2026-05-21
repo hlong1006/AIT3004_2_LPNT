@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y \
     libxext6 \
     libxrender-dev \
     libgomp1 \
+    postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
 # Unbuffer Python stdout/stderr so prints appear immediately in docker logs

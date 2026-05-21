@@ -44,8 +44,13 @@ dataset/
 .env
 .env.local
 *.env
+secrets/
+!secrets/README.md
+**/gdrive*.json
+**/service-account*.json
 
-# Database dumps
+# Database dumps & backup artifacts
+backups/
 *.sql
 *.tar.gz
 *.dump

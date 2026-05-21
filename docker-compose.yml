@@ -115,6 +115,11 @@ services:
     volumes:
       - ./backend:/app
       - ./models:/app/models
+      # Thư mục trên máy host — đổi bằng BACKUP_HOST_DIR trong .env (vd. D:/Backups/facerecog)
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+      - ./scripts:/scripts:ro
+      - ./secrets:/secrets:ro
+      - ./secrets:/app/secrets
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
@@ -129,6 +134,15 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       MODEL_PATH: /app/models/best_model.pth
+      BACKUP_ENABLED: ${BACKUP_ENABLED:-true}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INCLUDE_MINIO: ${BACKUP_INCLUDE_MINIO:-false}
+      GOOGLE_DRIVE_ENABLED: ${GOOGLE_DRIVE_ENABLED:-false}
+      GOOGLE_DRIVE_AUTH_MODE: ${GOOGLE_DRIVE_AUTH_MODE:-oauth}
+      GOOGLE_DRIVE_FOLDER_ID: ${GOOGLE_DRIVE_FOLDER_ID:-}
+      GOOGLE_DRIVE_CREDENTIALS: ${GOOGLE_DRIVE_CREDENTIALS:-/secrets/gdrive-service-account.json}
+      GOOGLE_DRIVE_OAUTH_TOKEN: ${GOOGLE_DRIVE_OAUTH_TOKEN:-/secrets/gdrive-oauth-token.json}
       TZ: Asia/Ho_Chi_Minh
     restart: unless-stopped
 
