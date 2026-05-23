@@ -25,7 +25,7 @@ COPY requirements.txt .
 
 # Cài torch + torchvision bản CUDA 12.1 TRƯỚC requirements.txt
 # (nếu đặt sau, pip thấy 2.2.2 đã thỏa mãn → giữ CPU wheel)
-RUN pip install --no-cache-dir torch==2.2.2 torchvision==0.17.2 \
+RUN pip install --default-timeout=1000 --no-cache-dir torch==2.2.2 torchvision==0.17.2 \
     --index-url https://download.pytorch.org/whl/cu121
 
 # Cài phần còn lại (torch đã ở bản CUDA → pip giữ nguyên)
@@ -41,4 +41,4 @@ COPY . .
 EXPOSE 8000
 
 # Chạy FastAPI
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
