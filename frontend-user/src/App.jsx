@@ -24,11 +24,15 @@ export default function App() {
     setLogs((previous) => [event, ...previous].slice(0, 20));
   }, []);
 
+  const handleFaceStatusChange = useCallback((status) => {
+    if (status !== 'ok') setLatestResult(null);
+  }, []);
+
   return (
     <main className="app-layout">
       <section className="camera-section">
         <h1>Kiosk Nhận Diện Khuôn Mặt</h1>
-        <CameraStream fps={5} onRecognition={handleRecognition} />
+        <CameraStream fps={5} onRecognition={handleRecognition} onFaceStatusChange={handleFaceStatusChange} />
         <RecognitionResult result={latestResult} />
       </section>
       <aside className="log-section">
