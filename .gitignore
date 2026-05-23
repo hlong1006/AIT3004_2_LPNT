@@ -54,3 +54,7 @@ backups/
 *.sql
 *.tar.gz
 *.dump
+
+
+# Cloudflare Tunnel credentials
+cloudflare/*.json
