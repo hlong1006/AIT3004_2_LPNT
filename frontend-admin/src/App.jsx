@@ -6,6 +6,7 @@ import Users from './pages/User';
 import Settings from './pages/Settings';
 import AccessLogs from './pages/AccessLogs';
 import Admins from './pages/Admins';
+import { Toast } from './components/Toast';
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('adminToken');
@@ -25,6 +26,7 @@ function App() {
 
   return (
     <div>
+      <Toast />
       {isLoggedIn && (
         <nav className="nav">
           <NavLink to="/users"      className={navClass}>👥 Danh Sách</NavLink>
