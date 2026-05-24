@@ -184,11 +184,12 @@ const Admins = () => {
                     )}
                   </td>
                   <td className="dim">{new Date(a.created_at).toLocaleDateString('vi-VN')}</td>
-                  <td className="center">
+                  <td className="center action-cell">
                     <Button
                       variant="danger"
                       disabled={a.is_self || deleting === a.id}
                       onClick={() => handleDelete(a.id, a.username, a.is_self)}
+                      className="action-btn"
                       style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
                       {deleting === a.id ? (

@@ -94,11 +94,12 @@ const Users = () => {
                   <td className="dim" style={{ fontFamily: 'monospace', fontSize: 11 }}>
                     {user.id}
                   </td>
-                  <td className="center">
+                  <td className="center action-cell">
                     <Button
                       variant="danger"
                       disabled={deleting === user.id}
                       onClick={() => handleDelete(user.id, user.name)}
+                      className="action-btn"
                       style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 8 }}
                     >
                       {deleting === user.id ? (

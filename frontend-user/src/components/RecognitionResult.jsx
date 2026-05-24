@@ -9,7 +9,6 @@ export default function RecognitionResult({ result }) {
     return (
       <div className="recognition-card recognition-idle">
         <p style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}>
-          <span style={{ fontSize: 20 }}>👁️</span>
           Đang chờ nhận diện...
         </p>
       </div>
