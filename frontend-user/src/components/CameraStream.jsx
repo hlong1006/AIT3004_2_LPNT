@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 
+const WASM_CDN  = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const DETECT_INTERVAL_MS = 1000 / 30;
 const FRAME_INTERVAL_MS  = 2000;
+
+const MIN_FACE_H = 0.45;
+const MAX_FACE_H = 0.72;
+const OVAL = { cx: 0.5, cy: 0.5, rx: 0.15, ry: 0.36 };
 
 function buildWsUrl() {
   const override = import.meta.env.VITE_WS_RECOGNITION_URL;
@@ -9,16 +17,19 @@ function buildWsUrl() {
   return `${protocol}//${window.location.host}/ws/recognize`;
 }
 
-export default function CameraStream({ fps = 5, onRecognition }) {
-  const videoRef        = useRef(null);
+export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChange }) {
+  const videoRef         = useRef(null);
   const overlayCanvasRef = useRef(null);
   const captureCanvasRef = useRef(document.createElement("canvas"));
-  const socketRef       = useRef(null);
-  const timerRef        = useRef(null);
-  const isSendingRef    = useRef(false);
+  const socketRef        = useRef(null);
+  const timerRef         = useRef(null);
+  const isSendingRef     = useRef(false);
+  const landmarkerRef    = useRef(null);
+  const lastDetectRef    = useRef(0);
+  const faceStatusRef    = useRef(null);
 
-  const [status, setStatus] = useState("Đang khởi động camera...");
-  const [noFaceInZone, setNoFaceInZone] = useState(false);
+  const [status, setStatus]         = useState("Đang khởi động camera...");
+  const [faceStatus, setFaceStatus] = useState(null);
   const wsUrl = useMemo(() => buildWsUrl(), []);
 
   // ── Effect 1: Camera + WebSocket ──
@@ -47,9 +58,8 @@ export default function CameraStream({ fps = 5, onRecognition }) {
       socket.onopen    = () => { setStatus("WebSocket đã kết nối"); startCaptureLoop(); };
       socket.onmessage = (event) => {
         const payload = JSON.parse(event.data);
-        setNoFaceInZone(payload.status === "no_face_in_zone");
         drawOverlay(payload.faces || []);
-        onRecognition?.(payload);
+        if (faceStatusRef.current === 'ok') onRecognition?.(payload);
         isSendingRef.current = false;
       };
       socket.onerror  = () => setStatus("WebSocket gặp lỗi");
@@ -69,6 +79,78 @@ export default function CameraStream({ fps = 5, onRecognition }) {
     };
   }, [fps, onRecognition, wsUrl]);
 
+  // ── Effect 2: Load MediaPipe FaceLandmarker ──
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
+        const lm = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
+          outputFacialTransformationMatrixes: false,
+          runningMode: 'VIDEO',
+          numFaces: 1,
+        });
+        if (cancelled) { lm.close(); return; }
+        landmarkerRef.current = lm;
+      } catch (_) {}
+    })();
+    return () => {
+      cancelled = true;
+      if (landmarkerRef.current) { landmarkerRef.current.close(); landmarkerRef.current = null; }
+    };
+  }, []);
+
+  // ── Effect 3: Detection RAF loop ──
+  useEffect(() => {
+    let rafId;
+    const loop = () => {
+      const video = videoRef.current;
+      const lm    = landmarkerRef.current;
+      if (video && lm && video.readyState >= 2) {
+        const now = performance.now();
+        if (now - lastDetectRef.current >= DETECT_INTERVAL_MS) {
+          lastDetectRef.current = now;
+          try {
+            const res = lm.detectForVideo(video, now);
+            if (res.faceLandmarks?.length > 0) {
+              const lms    = res.faceLandmarks[0];
+              const xs     = lms.map(l => Math.min(1, Math.max(0, l.x)));
+              const ys     = lms.map(l => Math.min(1, Math.max(0, l.y)));
+              const faceCX = (Math.min(...xs) + Math.max(...xs)) / 2;
+              const faceCY = (Math.min(...ys) + Math.max(...ys)) / 2;
+              const faceH  = Math.max(...ys) - Math.min(...ys);
+              const inside = ((faceCX - OVAL.cx) ** 2 / OVAL.rx ** 2
+                            + (faceCY - OVAL.cy) ** 2 / OVAL.ry ** 2) <= 1.0;
+              let next;
+              if      (!inside)            next = 'out';
+              else if (faceH < MIN_FACE_H) next = 'small';
+              else if (faceH > MAX_FACE_H) next = 'large';
+              else                         next = 'ok';
+              faceStatusRef.current = next;
+              setFaceStatus(next);
+            } else {
+              faceStatusRef.current = 'lost';
+              setFaceStatus('lost');
+            }
+          } catch (_) {}
+        }
+      }
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  // ── Effect 4: Notify parent + clear stale overlay when faceStatus changes ──
+  useEffect(() => {
+    onFaceStatusChange?.(faceStatus);
+    if (faceStatus !== 'ok') {
+      const canvas = overlayCanvasRef.current;
+      if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }, [faceStatus, onFaceStatusChange]);
+
   function stopCaptureLoop() {
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
@@ -77,6 +159,7 @@ export default function CameraStream({ fps = 5, onRecognition }) {
   }
 
   function sendCurrentFrame() {
+    if (faceStatusRef.current !== 'ok') return;
     const video  = videoRef.current;
     const socket = socketRef.current;
     const canvas = captureCanvasRef.current;
@@ -93,6 +176,10 @@ export default function CameraStream({ fps = 5, onRecognition }) {
     const canvas = overlayCanvasRef.current;
     const video  = videoRef.current;
     if (!canvas || !video) return;
+    if (faceStatusRef.current !== 'ok') {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
     canvas.width  = video.clientWidth;
     canvas.height = video.clientHeight;
     const scaleX = canvas.width  / video.videoWidth;
@@ -125,15 +212,30 @@ export default function CameraStream({ fps = 5, onRecognition }) {
         ? "badge--error"
         : "badge--connecting";
 
+  const ovalStyle =
+    faceStatus === 'lost'
+      ? { borderColor: 'rgba(150,150,150,0.5)', boxShadow: 'none' }
+      : faceStatus === 'out' || faceStatus === 'small' || faceStatus === 'large'
+        ? { borderColor: '#ff6b6b',
+            boxShadow: '0 0 18px rgba(255,107,107,0.30), 0 0 6px rgba(255,107,107,0.20)' }
+        : {};
+
+  const hintText =
+    faceStatus === 'lost'  ? '👁 Không thấy mặt — vui lòng nhìn vào camera'
+    : faceStatus === 'out'   ? '📐 Đưa mặt vào khung'
+    : faceStatus === 'small' ? '🔍 Lại gần hơn'
+    : faceStatus === 'large' ? '↩ Lùi ra xa hơn'
+    : null;
+
   return (
     <>
       <div className={`status-badge ${badgeClass}`}>{status}</div>
       <div className="video-stage">
         <video ref={videoRef} className="video-layer" muted playsInline />
         <canvas ref={overlayCanvasRef} className="overlay-layer" />
-        <div className="face-oval-guide" />
-        {noFaceInZone && (
-          <div className="zone-hint">Vui lòng đưa khuôn mặt vào khung</div>
+        <div className="face-oval-guide" style={ovalStyle} />
+        {hintText && (
+          <div className="zone-hint">{hintText}</div>
         )}
       </div>
     </>
