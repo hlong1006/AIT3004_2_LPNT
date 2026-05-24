@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { Clock } from 'lucide-react';
 import { api, authHeaders } from '../api';
+import PageHeader from '../ui/PageHeader';
 
 const AccessLogs = () => {
   const [logs, setLogs] = useState([]);
@@ -26,7 +28,7 @@ const AccessLogs = () => {
 
   return (
     <div className="page">
-      <h2 className="page-title">📋 Lịch sử ra vào</h2>
+      <PageHeader icon={Clock} title="Lịch Sử Ra Vào" subtitle={`${logs.length} bản ghi gần đây`} />
       <div className="table-wrap">
         <table className="table">
           <thead>

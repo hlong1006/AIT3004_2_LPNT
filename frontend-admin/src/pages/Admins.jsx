@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { Lock, Plus } from 'lucide-react';
 import { api, authHeaders } from '../api';
 import { showToast } from '../components/Toast';
+import PageHeader from '../ui/PageHeader';
+import Input from '../ui/Input';
+import Button from '../ui/Button';
+import Icon from '../ui/Icon';
 
 const Admins = () => {
   const [admins, setAdmins] = useState([]);
@@ -94,47 +99,47 @@ const Admins = () => {
 
   return (
     <div className="page">
-      <h2 className="page-title">🔐 Quản Lý Tài Khoản Admin</h2>
+      <PageHeader icon={Lock} title="Quản Lý Tài Khoản Admin" subtitle={`${admins.length} tài khoản`} />
 
       <div className="card" style={{ marginBottom: 28, maxWidth: 500 }}>
-        <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 700 }}>Tạo Tài Khoản Mới</h3>
+        <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Plus size={18} />
+          Tạo Tài Khoản Mới
+        </h3>
         <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="form-group">
-            <label className="label">Tên Đăng Nhập</label>
-            <input
-              className="input"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              disabled={submitting}
-              minLength={3}
-              autoComplete="off"
-              placeholder="Nhập tên đăng nhập (3+ ký tự)"
-            />
-          </div>
-          <div className="form-group">
-            <label className="label">Mật Khẩu</label>
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={submitting}
-              minLength={6}
-              autoComplete="new-password"
-              placeholder="Nhập mật khẩu (6+ ký tự)"
-            />
-          </div>
-          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
+          <Input 
+            label="Tên Đăng Nhập"
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            disabled={submitting}
+            minLength={3}
+            autoComplete="off"
+            placeholder="Nhập tên đăng nhập (3+ ký tự)"
+          />
+          <Input 
+            label="Mật Khẩu"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            disabled={submitting}
+            minLength={6}
+            autoComplete="new-password"
+            placeholder="Nhập mật khẩu (6+ ký tự)"
+          />
+          <Button type="submit" variant="primary" disabled={submitting} style={{ padding: '12px 20px', display: 'flex', justifyContent: 'center', gap: 8 }}>
             {submitting ? (
               <>
                 <span className="spinner"></span>
                 Đang tạo...
               </>
             ) : (
-              '➕ Tạo Tài Khoản'
+              <>
+                <Plus size={16} />
+                Tạo Tài Khoản
+              </>
             )}
-          </button>
+          </Button>
         </form>
       </div>
 
@@ -180,11 +185,11 @@ const Admins = () => {
                   </td>
                   <td className="dim">{new Date(a.created_at).toLocaleDateString('vi-VN')}</td>
                   <td className="center">
-                    <button
-                      className="btn btn-danger"
+                    <Button
+                      variant="danger"
                       disabled={a.is_self || deleting === a.id}
                       onClick={() => handleDelete(a.id, a.username, a.is_self)}
-                      style={{ fontSize: 12 }}
+                      style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
                       {deleting === a.id ? (
                         <>
@@ -192,9 +197,12 @@ const Admins = () => {
                           Đang xóa
                         </>
                       ) : (
-                        '🗑️ Xóa'
+                        <>
+                          <Icon name="Trash2" size={14} />
+                          Xóa
+                        </>
                       )}
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))

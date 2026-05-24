@@ -1,3 +1,5 @@
+import { History } from "lucide-react";
+
 function formatTime(isoString) {
   const date = new Date(isoString);
   return `${date.toLocaleDateString("vi-VN")} ${date.toLocaleTimeString("vi-VN")}`;
@@ -6,7 +8,10 @@ function formatTime(isoString) {
 export default function AccessLog({ logs }) {
   return (
     <div className="access-log-card">
-      <h2>Lịch sử theo thời gian thực</h2>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <History size={18} color="var(--accent)" strokeWidth={1.5} />
+        Lịch sử theo thời gian thực
+      </h2>
       {logs.length === 0 ? (
         <p className="log-empty">Chưa có bản ghi.</p>
       ) : (

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Routes, Route, NavLink, Navigate } from 'react-router-dom';
+import { Users as UsersIcon, Plus, LogOut, Clock, Settings as SettingsIcon, Lock } from 'lucide-react';
 import Login from './pages/Login';
 import Enrollment from './pages/Enrollment';
 import Users from './pages/User';
@@ -28,13 +29,36 @@ function App() {
     <div>
       <Toast />
       {isLoggedIn && (
-        <nav className="nav">
-          <NavLink to="/users"      className={navClass}>👥 Danh Sách</NavLink>
-          <NavLink to="/enrollment" className={navClass}>➕ Đăng Ký Mới</NavLink>
-          <NavLink to="/logs"       className={navClass}>📋 Lịch sử ra vào</NavLink>
-          <NavLink to="/settings"   className={navClass}>⚙️ Cài Đặt</NavLink>
-          <NavLink to="/admins"     className={navClass}>🔐 Tài Khoản</NavLink>
-          <button onClick={handleLogout} className="nav-logout">Đăng Xuất</button>
+        <nav className="nav" role="navigation" aria-label="Main navigation">
+          <NavLink to="/users" className={navClass} title="Danh sách nhân viên">
+            <UsersIcon size={16} />
+            <span>Danh Sách</span>
+          </NavLink>
+          <NavLink to="/enrollment" className={navClass} title="Đăng ký nhân viên mới">
+            <Plus size={16} />
+            <span>Đăng Ký Mới</span>
+          </NavLink>
+          <NavLink to="/logs" className={navClass} title="Lịch sử ra vào">
+            <Clock size={16} />
+            <span>Lịch sử</span>
+          </NavLink>
+          <NavLink to="/settings" className={navClass} title="Cài đặt hệ thống">
+            <SettingsIcon size={16} />
+            <span>Cài Đặt</span>
+          </NavLink>
+          <NavLink to="/admins" className={navClass} title="Quản lý tài khoản">
+            <Lock size={16} />
+            <span>Tài Khoản</span>
+          </NavLink>
+          <button 
+            onClick={handleLogout} 
+            className="nav-logout"
+            aria-label="Đăng xuất khỏi hệ thống"
+            title="Đăng xuất"
+          >
+            <LogOut size={16} />
+            <span>Đăng Xuất</span>
+          </button>
         </nav>
       )}
 

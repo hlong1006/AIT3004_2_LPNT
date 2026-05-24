@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { Settings as SettingsIcon, Save } from 'lucide-react';
 import { api, authHeaders } from '../api';
+import PageHeader from '../ui/PageHeader';
+import Button from '../ui/Button';
 
 function thresholdColor(val) {
   const v = parseFloat(val);
@@ -45,12 +48,12 @@ const Settings = () => {
 
   return (
     <div className="page-sm">
-      <h2 className="page-title">⚙️ Cấu Hình Hệ Thống</h2>
+      <PageHeader icon={SettingsIcon} title="Cấu Hình Hệ Thống" />
 
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
           <span style={{ fontSize: 15, fontWeight: 600 }}>Ngưỡng nhận diện</span>
-          <span className="settings-value" style={{ color: thresholdColor(threshold), transition: 'color 0.15s' }}>{threshold}</span>
+          <span className="settings-value" style={{ color: thresholdColor(threshold), transition: 'color 0.15s' }}>{parseFloat(threshold).toFixed(2)}</span>
         </div>
 
         <p className="settings-hint">
@@ -77,9 +80,10 @@ const Settings = () => {
           Bật chống giả mạo (liveness)
         </label>
 
-        <button className="btn btn-primary" onClick={handleSave} style={{ marginTop: 20, alignSelf: 'flex-start' }}>
-          💾 Lưu Cài Đặt
-        </button>
+        <Button variant="primary" onClick={handleSave} style={{ marginTop: 20, alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Save size={16} />
+          Lưu Cài Đặt
+        </Button>
       </div>
     </div>
   );

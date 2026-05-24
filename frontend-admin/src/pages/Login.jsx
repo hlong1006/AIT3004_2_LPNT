@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Lock, LogIn } from 'lucide-react';
 import { api } from '../api';
 import { showToast } from '../components/Toast';
+import Input from '../ui/Input';
+import Button from '../ui/Button';
 
 const Login = () => {
   const [username, setUsername] = useState('');
@@ -46,44 +49,49 @@ const Login = () => {
   return (
     <div className="login-root">
       <div className="card" style={{ width: 380 }}>
-        <h2 className="login-title">🔐 Hệ Thống Quản Trị</h2>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 28 }}>
+          <Lock size={24} color="var(--accent)" />
+          <h2 className="login-title" style={{ marginBottom: 0 }}>Hệ Thống Quản Trị</h2>
+        </div>
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="form-group">
-            <label className="label">Tài khoản</label>
-            <input
-              className="input"
-              type="text"
-              value={username}
-              onChange={e => setUsername(e.target.value)}
-              disabled={loading}
-              required
-              autoComplete="username"
-              placeholder="Nhập tên đăng nhập"
-            />
-          </div>
-          <div className="form-group">
-            <label className="label">Mật khẩu</label>
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              disabled={loading}
-              required
-              autoComplete="current-password"
-              placeholder="Nhập mật khẩu"
-            />
-          </div>
-          <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ marginTop: 4 }}>
+          <Input 
+            label="Tài Khoản" 
+            type="text"
+            value={username}
+            onChange={e => setUsername(e.target.value)}
+            disabled={loading}
+            required
+            autoComplete="username"
+            placeholder="Nhập tên đăng nhập"
+          />
+          <Input 
+            label="Mật Khẩu" 
+            type="password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            disabled={loading}
+            required
+            autoComplete="current-password"
+            placeholder="Nhập mật khẩu"
+          />
+          <Button 
+            type="submit" 
+            variant="primary"
+            disabled={loading} 
+            style={{ marginTop: 8, padding: '12px 20px', fontSize: 15, display: 'flex', justifyContent: 'center', gap: 8 }}
+          >
             {loading ? (
               <>
                 <span className="spinner"></span>
                 Đang đăng nhập...
               </>
             ) : (
-              '🔓 Đăng Nhập'
+              <>
+                <LogIn size={16} />
+                Đăng Nhập
+              </>
             )}
-          </button>
+          </Button>
         </form>
       </div>
     </div>

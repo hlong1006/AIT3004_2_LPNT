@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { Users as UsersIcon } from 'lucide-react';
 import { api, authHeaders } from '../api';
 import { showToast } from '../components/Toast';
+import Icon from '../ui/Icon';
+import Button from '../ui/Button';
+import PageHeader from '../ui/PageHeader';
 
 const Users = () => {
   const [users, setUsers] = useState([]);
@@ -47,7 +51,7 @@ const Users = () => {
   if (loading) {
     return (
       <div className="page">
-        <h2 className="page-title">👥 Quản Lý Nhân Sự</h2>
+        <PageHeader icon={UsersIcon} title="Quản Lý Nhân Sự" />
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-dim)', padding: '40px 16px', justifyContent: 'center' }}>
           <span className="spinner"></span>
           <span>Đang tải danh sách nhân viên...</span>
@@ -58,7 +62,7 @@ const Users = () => {
 
   return (
     <div className="page">
-      <h2 className="page-title">👥 Quản Lý Nhân Sự</h2>
+      <PageHeader icon={UsersIcon} title="Quản Lý Nhân Sự" subtitle={`Tổng cộng ${users.length} nhân viên`} />
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -91,11 +95,11 @@ const Users = () => {
                     {user.id}
                   </td>
                   <td className="center">
-                    <button
-                      className="btn btn-danger"
+                    <Button
+                      variant="danger"
                       disabled={deleting === user.id}
                       onClick={() => handleDelete(user.id, user.name)}
-                      style={{ fontSize: 12 }}
+                      style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 8 }}
                     >
                       {deleting === user.id ? (
                         <>
@@ -103,9 +107,11 @@ const Users = () => {
                           Đang xóa
                         </>
                       ) : (
-                        '🗑️ Xóa'
+                        <>
+                          <Icon name="Trash2" size={14} /> Xóa
+                        </>
                       )}
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))
@@ -113,11 +119,6 @@ const Users = () => {
           </tbody>
         </table>
       </div>
-      {users.length > 0 && (
-        <div style={{ marginTop: 16, textAlign: 'center', color: 'var(--text-dim)', fontSize: 13 }}>
-          Tổng cộng <strong>{users.length}</strong> nhân viên
-        </div>
-      )}
     </div>
   );
 };

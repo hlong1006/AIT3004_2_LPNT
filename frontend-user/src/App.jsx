@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Camera } from "lucide-react";
 import CameraStream from "./components/CameraStream";
 import RecognitionResult from "./components/RecognitionResult";
 import AccessLog from "./components/AccessLog";
@@ -27,7 +28,10 @@ export default function App() {
   return (
     <main className="app-layout">
       <section className="camera-section">
-        <h1>Kiosk Nhận Diện Khuôn Mặt</h1>
+        <h1 style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Camera size={28} color="var(--accent)" strokeWidth={1.5} />
+          Kiosk Nhận Diện Khuôn Mặt
+        </h1>
         <CameraStream fps={5} onRecognition={handleRecognition} />
         <RecognitionResult result={latestResult} />
       </section>

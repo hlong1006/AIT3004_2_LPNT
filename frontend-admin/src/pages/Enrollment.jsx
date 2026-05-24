@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
+import { UserPlus } from 'lucide-react';
 import { api, authHeaders } from '../api';
 import MultiAngleCapture from '../components/MultiAngleCapture';
+import Button from '../ui/Button';
+import Input from '../ui/Input';
+import Icon from '../ui/Icon';
+import PageHeader from '../ui/PageHeader';
 
 function parseError(err) {
   const data = err?.response?.data;
@@ -92,32 +97,11 @@ const Enrollment = () => {
 
   return (
     <div className="page-sm">
-      <h2 className="page-title">Đăng Ký Khuôn Mặt Nhân Viên Mới</h2>
+      <PageHeader icon={UserPlus} title="Đăng Ký Khuôn Mặt Nhân Viên Mới" />
 
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div className="form-group">
-          <label className="label">Mã Nhân Viên</label>
-          <input
-            className="input"
-            type="text"
-            value={empCode}
-            onChange={(e) => setEmpCode(e.target.value)}
-            disabled={submitting}
-            placeholder="VD: NV001"
-          />
-        </div>
-
-        <div className="form-group">
-          <label className="label">Tên Nhân Viên</label>
-          <input
-            className="input"
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={submitting}
-            placeholder="Họ và tên"
-          />
-        </div>
+        <Input label="Mã Nhân Viên" placeholder="VD: NV001" value={empCode} onChange={(e) => setEmpCode(e.target.value)} disabled={submitting} />
+        <Input label="Tên Nhân Viên" placeholder="Họ và tên" value={name} onChange={(e) => setName(e.target.value)} disabled={submitting} />
 
         <MultiAngleCapture
           key={captureKey}
@@ -126,13 +110,14 @@ const Enrollment = () => {
           disabled={submitting}
         />
 
-        <button
-          className={`btn btn-lg ${canSubmit ? 'btn-primary' : 'btn-secondary'}`}
+        <Button
+          variant={canSubmit ? 'primary' : 'secondary'}
           onClick={() => handleSubmit(false)}
           disabled={!canSubmit}
+          style={{ padding: '12px 20px', fontSize: 15 }}
         >
-          {submitting ? 'Đang xử lý...' : 'Lưu Vào Hệ Thống'}
-        </button>
+          {submitting ? 'Đang xử lý...' : <><Icon name="Save" size={16} /> Lưu Vào Hệ Thống</>}
+        </Button>
 
         {errorMessage   && <div className="alert-error">{errorMessage}</div>}
         {successMessage && <div className="alert-success">{successMessage}</div>}
