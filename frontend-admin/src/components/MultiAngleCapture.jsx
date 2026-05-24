@@ -9,8 +9,8 @@ const HOLD_DURATION_MS   = 200;
 const SMOOTHING          = 0.7;
 
 const OVAL       = { cx: 0.5, cy: 0.5, rx: 0.20, ry: 0.36 };
-const MIN_FACE_H = 0.30;
-const MAX_FACE_H = 0.75;
+const MIN_FACE_H = 0.45;
+const MAX_FACE_H = 0.72;
 
 // Ellipse geometry — viewBox 0-100, center (50,50)
 // RX=20 ↔ 40% parent width, RY=36 ↔ 72% parent height (khớp OVAL gate)
@@ -173,6 +173,7 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
               setFaceStatus(fStatus);
 
               const d = res.facialTransformationMatrixes[0].data;
+
               const rawYaw   = Math.atan2(-d[8],  d[10]) * RAD_TO_DEG;
               const rawPitch = Math.asin( d[9])           * RAD_TO_DEG;
               const rawRoll  = Math.atan2(-d[1],  d[5])   * RAD_TO_DEG;
@@ -228,8 +229,26 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
                 }
               }
             } else {
+              // CASE A: không có landmarks → mặt thật sự không thấy
+              // CASE B: có landmarks nhưng thiếu pose matrix → nghiêng quá
+              if (res.faceLandmarks?.length > 0) {
+                latestLandmarksRef.current = res.faceLandmarks[0];
+                const lms = res.faceLandmarks[0];
+                const xs  = lms.map(l => Math.min(1, Math.max(0, l.x)));
+                const ys  = lms.map(l => Math.min(1, Math.max(0, l.y)));
+                const faceCX = (Math.min(...xs) + Math.max(...xs)) / 2;
+                const faceCY = (Math.min(...ys) + Math.max(...ys)) / 2;
+                const faceH  = Math.max(...ys) - Math.min(...ys);
+                const inside = ((faceCX - OVAL.cx) ** 2 / OVAL.rx ** 2
+                              + (faceCY - OVAL.cy) ** 2 / OVAL.ry ** 2) <= 1.0;
+                if      (!inside)            setFaceStatus('out');
+                else if (faceH < MIN_FACE_H) setFaceStatus('small');
+                else if (faceH > MAX_FACE_H) setFaceStatus('large');
+                else                         setFaceStatus('angle_lost');
+              } else {
+                setFaceStatus('lost');
+              }
               setCurrentAngles(null);
-              setFaceStatus(null);
               setCurrentMag(0);
               if (activeDirRef.current !== null) { activeDirRef.current = null; setActiveDir(null); }
               holdStartRef.current = null;
@@ -317,7 +336,11 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
           ? '#ff6b6b'
           : faceStatus === 'ok'
             ? 'rgba(255,255,255,0.85)'
-            : 'rgba(255,255,255,0.35)';
+            : faceStatus === 'angle_lost'
+              ? 'rgba(255,180,50,0.55)'
+              : faceStatus === 'lost'
+                ? 'rgba(150,150,150,0.5)'
+                : 'rgba(255,255,255,0.35)';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -463,12 +486,15 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
               {/* Face status hint */}
               {faceStatus && faceStatus !== 'ok' && (
                 <div style={{
-                  alignSelf: 'center', fontSize: '13px', color: '#ffc107',
+                  alignSelf: 'center', fontSize: '13px',
+                  color: faceStatus === 'lost' ? '#adb5bd' : '#ffc107',
                   background: 'rgba(0,0,0,0.6)', padding: '6px 14px',
                   borderRadius: '999px', textShadow: '0 1px 2px rgba(0,0,0,0.5)',
                 }}>
-                  {faceStatus === 'small' ? '🔍 Lại gần hơn'
-                  : faceStatus === 'large' ? '↩ Lùi ra xa hơn'
+                  {faceStatus === 'small'       ? '🔍 Lại gần hơn'
+                  : faceStatus === 'large'      ? '↩ Lùi ra xa hơn'
+                  : faceStatus === 'angle_lost' ? '↔ Mặt đang nghiêng quá — quay đầu nhẹ lại'
+                  : faceStatus === 'lost'       ? '👁 Không thấy mặt — vui lòng nhìn thẳng vào camera'
                   : '📐 Đưa mặt vào khung'}
                 </div>
               )}
