@@ -1,15 +1,15 @@
 # Hệ Thống Nhận Diện Khuôn Mặt
 
-Hệ thống điểm danh / kiểm soát ra vào bằng nhận diện khuôn mặt thời gian thực. Kiến trúc microservices, triển khai toàn bộ bằng Docker — chạy cả hệ thống chỉ với một lệnh.
+Hệ thống điểm danh và kiểm soát ra vào bằng nhận diện khuôn mặt thời gian thực. Dự án được triển khai theo mô hình microservices và chạy toàn bộ bằng Docker Compose, giúp bạn khởi động hệ thống chỉ với một lệnh.
 
-## Tính năng
+## Tính năng chính
 
-- **Nhận diện realtime** tại màn hình kiosk — nhận diện khuôn mặt qua webcam, hiển thị kết quả tức thì
-- **Đăng ký nhân viên** bằng cách quét nhiều góc khuôn mặt
-- **Chống giả mạo (liveness)** — phân biệt mặt người thật với ảnh in / màn hình điện thoại
-- **Trang quản trị** — quản lý nhân viên, xem lịch sử ra vào kèm ảnh, chỉnh tham số hệ thống
+- **Nhận diện khuôn mặt thời gian thực** tại kiosk, hiển thị kết quả ngay trên giao diện
+- **Đăng ký nhân viên** bằng cách quét nhiều góc khuôn mặt để tăng độ chính xác
+- **Chống giả mạo (liveness)** để phân biệt người thật với ảnh in hoặc màn hình điện thoại
+- **Trang quản trị** để quản lý nhân viên, xem lịch sử ra vào kèm ảnh và điều chỉnh tham số hệ thống
 
-## Công nghệ
+## Công nghệ sử dụng
 
 | Thành phần | Công nghệ |
 |------------|-----------|
@@ -22,11 +22,20 @@ Hệ thống điểm danh / kiểm soát ra vào bằng nhận diện khuôn m�
 | Hàng đợi tác vụ | Redis + Celery |
 | Triển khai | Docker Compose |
 
-**Pipeline AI:** MTCNN (phát hiện khuôn mặt) → ArcFace (trích xuất vector đặc trưng 512 chiều) → Qdrant (tìm kiếm cosine) kết hợp đối chiếu landmark 3D → MiniFASNet (chống giả mạo).
+**Pipeline AI:** MTCNN → ArcFace (512 chiều) → Qdrant (tìm kiếm cosine + đối chiếu landmark 3D) → MiniFASNet (chống giả mạo).
 
 ## Kiến trúc hệ thống
 
-Hệ thống được tổ chức theo hướng phân tầng: người dùng → cổng vào (Nginx) → tầng giao diện → tầng ứng dụng (API + lõi AI) → tầng xử lý nền → tầng lưu trữ. Kiosk gửi luồng camera tới backend qua WebSocket; trang quản trị gọi REST API. Các tác vụ nặng (đăng ký khuôn mặt, lưu snapshot) được đẩy qua Redis cho Celery worker xử lý nền.
+Hệ thống được tổ chức theo tầng:
+
+1. **Người dùng** truy cập vào giao diện Kiosk hoặc Admin
+2. **Nginx** làm reverse proxy, nhận yêu cầu và chuyển tiếp
+3. **Frontend** hiển thị giao diện người dùng và quản trị
+4. **Backend API + lõi AI** xử lý nhận diện, xác thực và lưu trữ dữ liệu
+5. **Celery/Redis** xử lý các tác vụ nền như đăng ký, lưu snapshot và backup
+6. **PostgreSQL, Qdrant và MinIO** lưu trữ dữ liệu quan hệ, vector và ảnh
+
+Kiosk gửi luồng camera tới backend qua WebSocket, còn trang quản trị gọi API qua REST. Các tác vụ nặng được đẩy vào hàng đợi Redis để worker xử lý nền.
 
 ```mermaid
 flowchart TB
@@ -97,28 +106,38 @@ flowchart TB
     class PG,QDRANT,MINIO storeL
 ```
 
-## Yêu cầu
+## Yêu cầu hệ thống
 
-- Docker Desktop 
+- **Docker Desktop** phải được mở trước khi chạy
+- **Git** để clone repository
+- Nếu muốn dùng GPU: máy phải có **NVIDIA GPU** và Docker hỗ trợ GPU
 
-## Cài đặt & Chạy
+## Cài đặt & chạy
 
-Clone dự án:
+### 1. Clone dự án
 
 ```bash
 git clone <repo-url>
 cd <ten-thu-muc>
 ```
 
-### Cách 1 — Tiêu chuẩn (chạy trên mọi máy)
+### 2. Đảm bảo Docker Desktop đang chạy
+
+Mở Docker Desktop trước khi thực hiện lệnh. Nếu Docker chưa sẵn sàng, compose sẽ báo lỗi hoặc bị timeout khi build image.
+
+### 3. Chạy hệ thống
+
+#### Cách 1 — Chạy tiêu chuẩn (tất cả máy)
 
 ```bash
 docker compose up -d
 ```
 
-Hệ thống chạy ở chế độ CPU. Lần chạy đầu tiên sẽ mất vài phút để build image.
+- Hệ thống sẽ chạy ở chế độ **CPU**.
+- Lần chạy đầu tiên có thể mất vài phút do build image.
+- Các container sẽ được khởi động tự động và chạy nền.
 
-### Cách 2 — Tự động dùng GPU (máy có GPU NVIDIA)
+#### Cách 2 — Tự động dùng GPU (nếu máy hỗ trợ)
 
 ```bash
 # Windows
@@ -128,23 +147,52 @@ start.bat
 ./start.sh
 ```
 
-Script tự dò GPU: nếu máy có GPU NVIDIA và Docker hỗ trợ GPU thì bật chế độ GPU (nhanh hơn), nếu không thì tự chạy CPU. Không cần thao tác hay lựa chọn gì thêm.
+Script sẽ tự kiểm tra GPU NVIDIA và Docker hỗ trợ GPU. Nếu phù hợp, hệ thống sẽ chạy ở chế độ **GPU**; nếu không, sẽ fallback về **CPU** tự động.
 
-## Truy cập
+### 4. Kiểm tra trạng thái
 
-| Giao diện | Địa chỉ |
-|-----------|---------|
-| Kiosk (nhận diện) | http://localhost |
-| Quản trị (Admin) | http://localhost:5174 |
+Nếu muốn kiểm tra container đang chạy:
 
-Tài khoản quản trị mặc định: **admin** / **admin123**
+```bash
+docker compose ps
+```
 
-## Cấu hình
+Nếu cần xem log:
 
-Các tham số (JWT secret, thông tin kết nối CSDL, ...) được quản lý qua biến môi trường.
+```bash
+docker compose logs -f
+```
 
-- Hệ thống **chạy được ngay** với giá trị mặc định — không bắt buộc tạo `.env`.
-- Để tùy chỉnh: sao chép `.env.example` thành `.env` rồi chỉnh giá trị. Nên đổi `JWT_SECRET` thành một chuỗi ngẫu nhiên dài trước khi dùng thật.
+## Truy cập giao diện
+
+| Giao diện | Địa chỉ | Ghi chú |
+|-----------|---------|--------|
+| Kiosk (nhận diện) | http://localhost | Dùng cho quét khuôn mặt tại kiosk |
+| Quản trị (Admin) | http://localhost:5174 | Trang quản trị hệ thống |
+
+### Tài khoản quản trị mặc định
+
+- **Tên đăng nhập:** `admin`
+- **Mật khẩu:** `admin123`
+
+> Nên đổi mật khẩu ngay sau khi triển khai để đảm bảo an toàn.
+
+### Nếu không mở được trang
+
+- Đợi 1–2 phút để các container khởi động xong
+- Kiểm tra lại Docker Desktop đã chạy
+- Chạy `docker compose ps` để xác nhận các service đang `Up`
+- Xem log bằng `docker compose logs -f`
+
+## Cấu hình môi trường
+
+Hệ thống **có thể chạy ngay với mặc định**, không bắt buộc tạo `.env`.
+
+Nếu bạn muốn tùy chỉnh cấu hình, hãy sao chép `.env.example` thành `.env` và chỉnh các biến sau:
+
+- `JWT_SECRET` — nên đổi sang chuỗi ngẫu nhiên dài trước khi dùng thật
+- Các thông tin kết nối CSDL và dịch vụ khác
+- Các biến liên quan đến backup như `BACKUP_HOST_DIR`, `BACKUP_RETENTION_DAYS`, `BACKUP_INCLUDE_MINIO`
 
 ## Cấu trúc dự án
 
@@ -166,7 +214,9 @@ Các tham số (JWT secret, thông tin kết nối CSDL, ...) được quản l�
 
 ## Sao lưu dữ liệu định kỳ
 
-Hệ thống tự backup lúc **3:00** mỗi ngày (Celery Beat → worker), sau tác vụ dọn snapshot (2:00).
+Hệ thống tự động tạo backup vào lúc **03:00 mỗi ngày** thông qua Celery Beat, sau đó chạy tác vụ dọn snapshot vào lúc **02:00**.
+
+### Nội dung backup
 
 | Thành phần | Nội dung backup |
 |------------|-----------------|
@@ -174,7 +224,9 @@ Hệ thống tự backup lúc **3:00** mỗi ngày (Celery Beat → worker), sau
 | Qdrant | Snapshot collection embedding |
 | MinIO | Toàn bộ bucket ảnh khuôn mặt + snapshot |
 
-File lưu trên **máy host** tại thư mục bạn cấu hình qua `BACKUP_HOST_DIR` (mặc định `./backups` trong repo):
+### Vị trí lưu trữ
+
+Backup được lưu trên máy host theo biến `BACKUP_HOST_DIR`. Mặc định là `./backups` trong repo.
 
 ```
 <BACKUP_HOST_DIR>/
@@ -187,52 +239,55 @@ File lưu trên **máy host** tại thư mục bạn cấu hình qua `BACKUP_HOS
       snapshots/...
 ```
 
-Ví dụ đổi sang ổ D: trong `.env`: `BACKUP_HOST_DIR=D:/Backups/facerecog` rồi `docker compose up -d worker`.
+### Tùy chỉnh backup
 
-Mỗi bản có `manifest.json`; bản cũ hơn `BACKUP_RETENTION_DAYS` ngày **tự xóa** sau mỗi lần backup.
+Bạn có thể chỉnh các biến môi trường sau trong `.env`:
 
-**Xóa thủ công** (Windows): xóa hẳn thư mục trong `backups\`, ví dụ `backups\20260521_111546\`, hoặc xóa tất cả:
+- `BACKUP_ENABLED` — bật/tắt backup (mặc định `true`)
+- `BACKUP_HOST_DIR` — thư mục lưu backup trên máy host (mặc định `./backups`)
+- `BACKUP_DIR` — đường dẫn trong container (mặc định `/backups`)
+- `BACKUP_RETENTION_DAYS` — số ngày giữ bản backup (khuyến nghị `3`–`7` nếu ổ đĩa hạn chế)
+- `BACKUP_INCLUDE_MINIO` — `false` để không copy ảnh vào backup, `true` để sao chép đầy đủ ảnh
 
-```powershell
-Remove-Item -Recurse -Force .\backups\*
-```
-
-**Ảnh MinIO:** mặc định `BACKUP_INCLUDE_MINIO=false` — backup **không** copy ảnh (nhẹ ~vài chục MB). Ảnh gốc vẫn nằm trong volume Docker `minio_data`. Chỉ bật `BACKUP_INCLUDE_MINIO=true` nếu cần bản sao ảnh đầy đủ (mỗi ngày ≈ nhân đôi dung lượng × số ngày giữ).
-
-**Biến môi trường** (xem `.env.example`):
-
-- `BACKUP_ENABLED` — bật/tắt (mặc định `true`)
-- `BACKUP_HOST_DIR` — thư mục trên máy host (mặc định `./backups`)
-- `BACKUP_DIR` — đường dẫn trong container (mặc định `/backups`, phải khớp mount)
-- `BACKUP_RETENTION_DAYS` — số ngày giữ bản backup (gợi ý `3`–`7` nếu ít ổ đĩa)
-- `BACKUP_INCLUDE_MINIO` — `false` = không copy ảnh vào backup
-
-**Chạy backup ngay (không đợi lịch):**
+### Chạy backup ngay
 
 ```bash
 docker compose exec worker celery -A app.workers.celery_tasks call backup_task
 # hoặc
+
 docker compose exec worker python /scripts/run_backup.py
 ```
 
-**Khôi phục** (cần rebuild image worker nếu vừa thêm `postgresql-client`; nên dừng traffic API trước):
+### Khôi phục từ backup
+
+> Nên dừng traffic API trước khi khôi phục để tránh xung đột dữ liệu.
 
 ```bash
 docker compose exec worker python /scripts/restore_backup.py /backups/20260521_030000 -y
 ```
 
+### Xóa backup thủ công
+
+Trên Windows, bạn có thể xóa hẳn thư mục backup hoặc xóa toàn bộ:
+
+```powershell
+Remove-Item -Recurse -Force .\backups\*
+```
+
 ### Backup lên Google Drive (tùy chọn)
 
-Có thể upload tự động file `facerecog_backup_*.tar.gz` lên folder Drive sau mỗi lần backup local.
+Nếu muốn sao lưu ngoài máy, có thể upload tự động file `facerecog_backup_*.tar.gz` lên Google Drive sau mỗi lần backup local.
 
-1. Tạo Service Account + bật Drive API (Google Cloud)
-2. Chia sẻ folder Drive cho email Service Account (Editor)
+1. Tạo Service Account và bật Drive API trên Google Cloud
+2. Chia sẻ folder Drive cho email của Service Account (Editor)
 3. Đặt JSON vào `secrets/gdrive-service-account.json`
-4. Trong `.env`: `GOOGLE_DRIVE_ENABLED=true` và `GOOGLE_DRIVE_FOLDER_ID=...`
+4. Cấu hình `.env`:
+   - `GOOGLE_DRIVE_ENABLED=true`
+   - `GOOGLE_DRIVE_FOLDER_ID=...`
 
 Hướng dẫn chi tiết: [docs/BACKUP_GOOGLE_DRIVE.md](docs/BACKUP_GOOGLE_DRIVE.md)
 
-Khuyến nghị: vẫn giữ backup local (`backups/`) — Drive là bản sao off-site.
+> Khuyến nghị: vẫn giữ backup local trong `backups/`; Google Drive chỉ nên dùng làm bản sao off-site.
 
 ## Dừng hệ thống
 
@@ -240,9 +295,14 @@ Khuyến nghị: vẫn giữ backup local (`backups/`) — Drive là bản sao o
 docker compose down
 ```
 
-Thêm cờ `-v` nếu muốn xóa luôn dữ liệu (CSDL, ảnh đã lưu): `docker compose down -v`.
+Nếu muốn xóa luôn dữ liệu đã lưu (CSDL, ảnh, volume), hãy dùng:
+
+```bash
+docker compose down -v
+```
 
 ## Ghi chú
 
-- CSDL tự khởi tạo cấu trúc bảng ở lần chạy đầu tiên — không cần bước thiết lập thủ công.
-- Chế độ GPU chỉ là tùy chọn tăng tốc; mọi chức năng hoạt động đầy đủ ở chế độ CPU.
+- CSDL tự khởi tạo cấu trúc bảng ở lần chạy đầu tiên, không cần bước thiết lập thủ công
+- Chế độ GPU chỉ là tùy chọn tăng tốc; mọi chức năng vẫn hoạt động đầy đủ ở chế độ CPU
+- Nên đổi `JWT_SECRET` và mật khẩu admin trước khi đưa hệ thống vào môi trường thật
