@@ -118,8 +118,7 @@ services:
       # Thư mục trên máy host — đổi bằng BACKUP_HOST_DIR trong .env (vd. D:/Backups/facerecog)
       - ${BACKUP_HOST_DIR:-./backups}:/backups
       - ./scripts:/scripts:ro
-      - ./secrets:/secrets:ro
-      - ./secrets:/app/secrets
+      - ./secrets:/secrets
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
