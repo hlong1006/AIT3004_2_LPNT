@@ -30,6 +30,7 @@ class RecognitionResult:
     score_2d: float = 0.0
     score_3d: Optional[float] = None
     z_variance: Optional[float] = None
+    checkin_status: Optional[str] = None
 
 
 class RecognitionService:
@@ -113,12 +114,13 @@ class RecognitionService:
 
             access_granted = match.matched and liveness.is_live
 
-            if db:
+            checkin_status = None
+            if db and match.matched:
                 try:
-                    log_service.save_log(
+                    checkin_status = log_service.save_log(
                         db=db,
                         person_id=match.person_id,
-                        recognized=match.matched,
+                        recognized=True,
                         confidence=match.confidence,
                         image_bytes=image_bytes,
                         camera_id=camera_id,
@@ -139,6 +141,7 @@ class RecognitionService:
                 is_live=liveness.is_live,
                 message=match.message,
                 access_granted=access_granted,
+                checkin_status=checkin_status,
                 score_2d=match.score_2d,
                 score_3d=match.score_3d,
                 z_variance=z_variance

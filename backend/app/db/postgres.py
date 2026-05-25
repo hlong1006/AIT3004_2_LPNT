@@ -63,6 +63,7 @@ class Admin(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default='admin')
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
 
@@ -88,14 +89,25 @@ def get_db():
 def ensure_default_admin() -> None:
     db = SessionLocal()
     try:
+        # Migrate: add role column if it doesn't exist yet (idempotent)
+        from sqlalchemy import text
+        try:
+            db.execute(text(
+                "ALTER TABLE admins ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'admin'"
+            ))
+            db.commit()
+        except Exception:
+            db.rollback()
+
         admin = db.query(Admin).filter(Admin.username == "admin").first()
         if admin:
             # Sửa hash cũ (pbkdf2/plain) không tương thích bcrypt
             if pwd_context.identify(admin.password_hash) != "bcrypt":
                 admin.set_password("admin123")
-                db.commit()
+            admin.role = 'super_admin'
+            db.commit()
             return
-        admin = Admin(username="admin")
+        admin = Admin(username="admin", role='super_admin')
         admin.set_password("admin123")
         db.add(admin)
         db.commit()

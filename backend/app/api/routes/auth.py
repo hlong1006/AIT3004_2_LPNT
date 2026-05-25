@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
@@ -43,6 +44,12 @@ def get_current_admin(
     return admin
 
 
+def require_super_admin(current_admin: Admin = Depends(get_current_admin)):
+    if getattr(current_admin, 'role', 'admin') != 'super_admin':
+        raise HTTPException(status_code=403, detail="Yêu cầu quyền Super Admin")
+    return current_admin
+
+
 @router.post("/login")
 def login(
     form: OAuth2PasswordRequestForm = Depends(),
@@ -55,7 +62,12 @@ def login(
             detail="Sai username hoặc password"
         )
     token = create_access_token({"sub": str(admin.id)})
-    return {"access_token": token, "token_type": "bearer"}
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "role": getattr(admin, 'role', 'admin'),
+        "username": admin.username,
+    }
 
 
 @router.post("/logout")
@@ -65,8 +77,29 @@ def logout():
 
 
 @router.get("/me")
-def get_me(current_admin = Depends(get_current_admin)):
+def get_me(current_admin: Admin = Depends(get_current_admin)):
     return {
         "id": str(current_admin.id),
         "username": current_admin.username,
+        "role": getattr(current_admin, 'role', 'admin'),
     }
+
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str
+
+
+@router.post("/change-password")
+def change_password(
+    body: ChangePasswordRequest,
+    current_admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    if not current_admin.verify_password(body.old_password):
+        raise HTTPException(400, "Mật khẩu hiện tại không đúng")
+    if len(body.new_password) < 6:
+        raise HTTPException(400, "Mật khẩu mới phải có ít nhất 6 ký tự")
+    current_admin.set_password(body.new_password)
+    db.commit()
+    return {"success": True, "message": "Đổi mật khẩu thành công"}

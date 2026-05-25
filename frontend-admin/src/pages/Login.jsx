@@ -14,7 +14,7 @@ const Login = () => {
 
   useEffect(() => {
     if (localStorage.getItem('adminToken')) {
-      navigate('/users', { replace: true });
+      navigate('/dashboard', { replace: true });
     }
   }, [navigate]);
 
@@ -34,9 +34,11 @@ const Login = () => {
     try {
       const res = await api.post('/api/auth/login', formData);
       localStorage.setItem('adminToken', res.data.access_token);
+      localStorage.setItem('adminRole', res.data.role ?? 'admin');
+      localStorage.setItem('adminUsername', res.data.username ?? '');
       showToast('Đăng nhập thành công! ✓', 'success');
       setTimeout(() => {
-        window.location.href = '/users';
+        window.location.href = '/dashboard';
       }, 300);
     } catch (error) {
       const msg = error.response?.data?.detail || 'Lỗi kết nối, vui lòng thử lại';

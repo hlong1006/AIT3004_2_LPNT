@@ -1,8 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Save } from 'lucide-react';
+import { Settings as SettingsIcon, Save, HelpCircle } from 'lucide-react';
 import { api, authHeaders } from '../api';
 import PageHeader from '../ui/PageHeader';
 import Button from '../ui/Button';
+
+function Tooltip({ text }) {
+  const [on, setOn] = useState(false);
+  return (
+    <span className="tooltip-wrap"
+      onMouseEnter={() => setOn(true)}
+      onMouseLeave={() => setOn(false)}
+    >
+      <HelpCircle size={16} style={{ color: 'var(--text-dim)', cursor: 'help', display: 'block' }} />
+      {on && <span className="tooltip-box" style={{ whiteSpace: 'pre-line' }}>{text}</span>}
+    </span>
+  );
+}
 
 function thresholdColor(val) {
   const v = parseFloat(val);
@@ -51,16 +64,11 @@ const Settings = () => {
       <PageHeader icon={SettingsIcon} title="Cấu Hình Hệ Thống" />
 
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 15, fontWeight: 600 }}>Ngưỡng nhận diện</span>
-          <span className="settings-value" style={{ color: thresholdColor(threshold), transition: 'color 0.15s' }}>{parseFloat(threshold).toFixed(2)}</span>
+          <Tooltip text={"Mức tương đồng để coi 2 khuôn mặt là cùng người.\n\n• Thấp: dễ nhận, dễ nhầm người lạ\n• Cao: chặt chẽ, dễ bỏ sót nhân viên\n\nKhuyến nghị 60–80%."} />
+          <span className="settings-value" style={{ color: thresholdColor(threshold), transition: 'color 0.15s' }}>{Math.round(parseFloat(threshold) * 100)}%</span>
         </div>
-
-        <p className="settings-hint">
-          <strong>Số nhỏ:</strong> dễ nhận ra nhân viên hơn, nhưng dễ nhận nhầm người lạ.<br />
-          <strong>Số lớn:</strong> kiểm tra kỹ hơn, có thể không nhận ra nhân viên nếu điều kiện ảnh không tốt.<br />
-          <em>Mặc định an toàn: 0.75</em>
-        </p>
 
         <input
           className="settings-slider"
@@ -68,7 +76,7 @@ const Settings = () => {
           min="0.1" max="1.0" step="0.05"
           value={threshold}
           onChange={(e) => setThreshold(e.target.value)}
-          style={{ accentColor: thresholdColor(threshold) }}
+          style={{ '--thumb-color': thresholdColor(threshold) }}
         />
 
         <label className="toggle-row">
@@ -78,6 +86,7 @@ const Settings = () => {
             onChange={(e) => setLivenessEnabled(e.target.checked)}
           />
           Bật chống giả mạo (liveness)
+          <Tooltip text="Kiểm tra mặt trước camera là người thật, không phải ảnh in/màn hình. Giảm nguy cơ giả mạo nhưng yêu cầu camera đủ tốt." />
         </label>
 
         <Button variant="primary" onClick={handleSave} style={{ marginTop: 20, alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 8 }}>

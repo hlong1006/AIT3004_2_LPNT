@@ -1,16 +1,17 @@
 :root {
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-2: #334155;
-  --border: #2f3e52;
-  --text: #f1f5f9;
-  --text-dim: #94a3b8;
-  --accent: #10b981;
+  --bg:        #f8fafc;
+  --surface:   #ffffff;
+  --surface-2: #f1f5f9;
+  --border:    #e2e8f0;
+  --text:      #0f172a;
+  --text-dim:  #64748b;
+  --accent:    #10b981;
   --accent-dark: #059669;
-  --danger: #ef4444;
-  --warning: #f59e0b;
-  --radius: 14px;
-  --radius-sm: 9px;
+  --danger:    #ef4444;
+  --warning:   #f59e0b;
+  --radius:    12px;
+  --radius-sm: 8px;
+  --shadow:    0 1px 3px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.05);
 }
 
 * {
@@ -45,6 +46,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  box-shadow: var(--shadow);
+}
+
+.camera-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
 }
 
 .camera-section h1 {
@@ -54,11 +62,29 @@ body {
   letter-spacing: -0.02em;
 }
 
+.clock-display { text-align: right; margin-top: 4px; }
+
+.clock-time {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+}
+
+.clock-date {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
 .log-section {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 20px;
+  box-shadow: var(--shadow);
 }
 
 /* ── Status Badge ── */
@@ -141,22 +167,41 @@ body {
 
 /* ── Zone Hint ── */
 .zone-hint {
-  position: absolute;
-  bottom: 12%;
-  left: 50%;
-  transform: translateX(-50%);
+  display: block;
+  width: fit-content;
+  margin: 8px auto 0;
   background: rgba(0, 0, 0, 0.72);
-  color: var(--text);
+  color: #ffc107;
   padding: 8px 18px;
   border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 10;
   backdrop-filter: blur(4px);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(255, 255, 255, 0.15);
 }
+
+/* ── Recognition Animations ── */
+@keyframes enterSuccess {
+  0%   { opacity: 0; transform: translateY(8px) scale(1); }
+  60%  { opacity: 1; transform: translateY(0)   scale(1.02); }
+  100% { opacity: 1; transform: translateY(0)   scale(1); }
+}
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-4px); }
+  40%      { transform: translateX(4px); }
+  60%      { transform: translateX(-3px); }
+  80%      { transform: translateX(3px); }
+}
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+.anim-enter-success { animation: enterSuccess 280ms ease-out forwards; }
+.anim-shake         { animation: shakeX      320ms ease-in-out; }
+.anim-fade-out      { animation: fadeOut     200ms ease-out forwards; }
 
 /* ── Recognition Card ── */
 .recognition-card {
@@ -179,6 +224,19 @@ body {
 .recognition-success {
   background: rgba(16, 185, 129, 0.08);
   border-color: rgba(16, 185, 129, 0.45);
+}
+
+.recognition-checkedin {
+  background: rgba(14, 165, 233, 0.06);
+  border-color: rgba(14, 165, 233, 0.30);
+}
+
+.recognition-unknown {
+  background: rgba(239, 68, 68, 0.06);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .result-label {
@@ -244,7 +302,7 @@ body {
   transition: background 150ms;
 }
 
-.log-list li:hover { background: #3d4f68; }
+.log-list li:hover { background: var(--surface-2); }
 
 .log-dot {
   width: 8px;

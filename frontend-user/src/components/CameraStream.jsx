@@ -1,10 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 
 const WASM_CDN  = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const HAND_MODEL_URL     = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task';
+const OCCLUSION_THRESHOLD = 0.15;
 const DETECT_INTERVAL_MS = 1000 / 30;
 const FRAME_INTERVAL_MS  = 2000;
+
+const RIGHT_EYE_IDX = [33, 160, 158, 133, 153, 144];
+const LEFT_EYE_IDX  = [362, 385, 387, 263, 373, 380];
+const EAR_THRESHOLD = 0.18;
+const EAR_CLOSED_MS = 500;
+
+function calcEAR(lms, idx) {
+  const [p1, p2, p3, p4, p5, p6] = idx.map(i => lms[i]);
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  return (d(p2, p6) + d(p3, p5)) / (2 * d(p1, p4));
+}
+
+function checkHandOcclusion(handLandmarks, faceLandmarks) {
+  if (!handLandmarks?.length || !faceLandmarks?.length) return false;
+  const fxs = faceLandmarks.map(l => l.x);
+  const fys = faceLandmarks.map(l => l.y);
+  const fxMin = Math.min(...fxs), fxMax = Math.max(...fxs);
+  const fyMin = Math.min(...fys), fyMax = Math.max(...fys);
+  const faceArea = (fxMax - fxMin) * (fyMax - fyMin);
+  if (faceArea <= 0) return false;
+  for (const hand of handLandmarks) {
+    const hxs = hand.map(l => l.x);
+    const hys = hand.map(l => l.y);
+    const ix = Math.max(0, Math.min(fxMax, Math.max(...hxs)) - Math.max(fxMin, Math.min(...hxs)));
+    const iy = Math.max(0, Math.min(fyMax, Math.max(...hys)) - Math.max(fyMin, Math.min(...hys)));
+    if ((ix * iy) / faceArea > OCCLUSION_THRESHOLD) return true;
+  }
+  return false;
+}
 
 const MIN_FACE_H = 0.45;
 const MAX_FACE_H = 0.72;
@@ -25,8 +56,11 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
   const timerRef         = useRef(null);
   const isSendingRef     = useRef(false);
   const landmarkerRef    = useRef(null);
+  const handLandmarkerRef = useRef(null);
   const lastDetectRef    = useRef(0);
-  const faceStatusRef    = useRef(null);
+  const faceStatusRef       = useRef(null);
+  const eyesClosedStartRef  = useRef(null);
+  const cooldownUntilRef    = useRef(0);
 
   const [status, setStatus]         = useState("Đang khởi động camera...");
   const [faceStatus, setFaceStatus] = useState(null);
@@ -59,7 +93,12 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
       socket.onmessage = (event) => {
         const payload = JSON.parse(event.data);
         drawOverlay(payload.faces || []);
-        if (faceStatusRef.current === 'ok') onRecognition?.(payload);
+        if (faceStatusRef.current === 'ok') {
+          onRecognition?.(payload);
+          if (payload.matched) {
+            cooldownUntilRef.current = Date.now() + 3000;
+          }
+        }
         isSendingRef.current = false;
       };
       socket.onerror  = () => setStatus("WebSocket gặp lỗi");
@@ -79,31 +118,42 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
     };
   }, [fps, onRecognition, wsUrl]);
 
-  // ── Effect 2: Load MediaPipe FaceLandmarker ──
+  // ── Effect 2: Load MediaPipe FaceLandmarker + HandLandmarker ──
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
-        const lm = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
-          outputFacialTransformationMatrixes: false,
-          runningMode: 'VIDEO',
-          numFaces: 1,
-        });
-        if (cancelled) { lm.close(); return; }
+        const [lm, handLm] = await Promise.all([
+          FaceLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
+            outputFacialTransformationMatrixes: false,
+            runningMode: 'VIDEO',
+            numFaces: 1,
+          }),
+          HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'CPU' },
+            runningMode: 'VIDEO',
+            numHands: 2,
+          }),
+        ]);
+        if (cancelled) { lm.close(); handLm.close(); return; }
         landmarkerRef.current = lm;
+        handLandmarkerRef.current = handLm;
+        console.log('[OCCLUSION] Both landmarkers loaded:', { face: !!lm, hand: !!handLm });
       } catch (_) {}
     })();
     return () => {
       cancelled = true;
       if (landmarkerRef.current) { landmarkerRef.current.close(); landmarkerRef.current = null; }
+      if (handLandmarkerRef.current) { handLandmarkerRef.current.close(); handLandmarkerRef.current = null; }
     };
   }, []);
 
   // ── Effect 3: Detection RAF loop ──
   useEffect(() => {
     let rafId;
+    let frameCount = 0;
     const loop = () => {
       const video = videoRef.current;
       const lm    = landmarkerRef.current;
@@ -127,9 +177,58 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
               else if (faceH < MIN_FACE_H) next = 'small';
               else if (faceH > MAX_FACE_H) next = 'large';
               else                         next = 'ok';
+              // ── Occluded + EAR (priority: occluded > eyes_closed) ──
+              frameCount++;
+              if (next === 'ok') {
+                const handLm = handLandmarkerRef.current;
+                if (handLm) {
+                  try {
+                    const handRes = handLm.detectForVideo(video, now);
+                    const fxs = lms.map(l => l.x), fys = lms.map(l => l.y);
+                    const faceBbox = { xMin: Math.min(...fxs), xMax: Math.max(...fxs), yMin: Math.min(...fys), yMax: Math.max(...fys) };
+                    let handBbox = null, ratio = null;
+                    if (handRes.landmarks?.length > 0) {
+                      const h0 = handRes.landmarks[0];
+                      const hxs = h0.map(l => l.x), hys = h0.map(l => l.y);
+                      handBbox = { xMin: Math.min(...hxs), xMax: Math.max(...hxs), yMin: Math.min(...hys), yMax: Math.max(...hys) };
+                      const faceArea = (faceBbox.xMax - faceBbox.xMin) * (faceBbox.yMax - faceBbox.yMin);
+                      const ix = Math.max(0, Math.min(faceBbox.xMax, handBbox.xMax) - Math.max(faceBbox.xMin, handBbox.xMin));
+                      const iy = Math.max(0, Math.min(faceBbox.yMax, handBbox.yMax) - Math.max(faceBbox.yMin, handBbox.yMin));
+                      ratio = faceArea > 0 ? (ix * iy) / faceArea : 0;
+                    }
+                    if (frameCount % 30 === 0) {
+                      console.log('[OCCLUSION]', {
+                        handDetected: handRes.landmarks?.length ?? 0,
+                        faceBbox,
+                        handBbox,
+                        overlapRatio: ratio,
+                        faceStatus: next,
+                      });
+                    }
+                    if (checkHandOcclusion(handRes.landmarks, lms)) {
+                      console.log('[OCCLUSION] TRIGGERED', ratio);
+                      next = 'occluded';
+                    }
+                  } catch (_) {}
+                }
+              }
+              if (next === 'ok') {
+                const avgEAR = (calcEAR(lms, RIGHT_EYE_IDX) + calcEAR(lms, LEFT_EYE_IDX)) / 2;
+                if (avgEAR < EAR_THRESHOLD) {
+                  if (eyesClosedStartRef.current === null) eyesClosedStartRef.current = now;
+                  else if (now - eyesClosedStartRef.current >= EAR_CLOSED_MS) next = 'eyes_closed';
+                } else {
+                  eyesClosedStartRef.current = null;
+                }
+              } else {
+                eyesClosedStartRef.current = null;
+              }
+              if (next !== 'ok') cooldownUntilRef.current = 0;
               faceStatusRef.current = next;
               setFaceStatus(next);
             } else {
+              eyesClosedStartRef.current = null;
+              cooldownUntilRef.current = 0;
               faceStatusRef.current = 'lost';
               setFaceStatus('lost');
             }
@@ -160,6 +259,7 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
 
   function sendCurrentFrame() {
     if (faceStatusRef.current !== 'ok') return;
+    if (Date.now() < cooldownUntilRef.current) return;
     const video  = videoRef.current;
     const socket = socketRef.current;
     const canvas = captureCanvasRef.current;
@@ -195,13 +295,22 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
       ctx.strokeStyle = color;
       ctx.lineWidth   = 3;
       ctx.strokeRect(x, y, w, h);
+
+      // Un-flip text: the canvas element is CSS scaleX(-1) via parent, so apply a
+      // mirror transform on the context to keep labels readable.
+      // Anchor at (canvas.width - x - w) in the flipped coord space maps the label
+      // to the top-left corner of the visually-mirrored bbox.
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
       ctx.fillStyle = color;
       ctx.font      = "500 14px Inter, sans-serif";
       ctx.fillText(
         `${face.name || "Unknown"} (${((face.confidence || 0) * 100).toFixed(1)}%)`,
-        x,
+        canvas.width - x - w,
         Math.max(18, y - 8),
       );
+      ctx.restore();
     });
   }
 
@@ -215,29 +324,31 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
   const ovalStyle =
     faceStatus === 'lost'
       ? { borderColor: 'rgba(150,150,150,0.5)', boxShadow: 'none' }
-      : faceStatus === 'out' || faceStatus === 'small' || faceStatus === 'large'
+      : faceStatus === 'out' || faceStatus === 'small' || faceStatus === 'large' || faceStatus === 'occluded' || faceStatus === 'eyes_closed'
         ? { borderColor: '#ff6b6b',
             boxShadow: '0 0 18px rgba(255,107,107,0.30), 0 0 6px rgba(255,107,107,0.20)' }
         : {};
 
   const hintText =
-    faceStatus === 'lost'  ? '👁 Không thấy mặt — vui lòng nhìn vào camera'
-    : faceStatus === 'out'   ? '📐 Đưa mặt vào khung'
-    : faceStatus === 'small' ? '🔍 Lại gần hơn'
-    : faceStatus === 'large' ? '↩ Lùi ra xa hơn'
+    faceStatus === 'lost'        ? 'Không thấy mặt — vui lòng nhìn vào camera'
+    : faceStatus === 'out'         ? 'Đưa mặt vào khung'
+    : faceStatus === 'small'       ? 'Lại gần hơn'
+    : faceStatus === 'large'       ? 'Lùi ra xa hơn'
+    : faceStatus === 'occluded'    ? 'Vui lòng bỏ tay khỏi mặt'
+    : faceStatus === 'eyes_closed' ? 'Vui lòng mở mắt nhìn vào camera'
     : null;
 
   return (
     <>
       <div className={`status-badge ${badgeClass}`}>{status}</div>
-      <div className="video-stage">
+      <div className="video-stage" style={{ transform: 'scaleX(-1)' }}>
         <video ref={videoRef} className="video-layer" muted playsInline />
         <canvas ref={overlayCanvasRef} className="overlay-layer" />
         <div className="face-oval-guide" style={ovalStyle} />
-        {hintText && (
-          <div className="zone-hint">{hintText}</div>
-        )}
       </div>
+      {hintText && (
+        <div className="zone-hint">{hintText}</div>
+      )}
     </>
   );
 }

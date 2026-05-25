@@ -9,3 +9,11 @@ export function authHeaders() {
   const token = localStorage.getItem('adminToken');
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+
+export function getRole() {
+  return localStorage.getItem('adminRole') ?? 'admin';
+}
+
+export function getUsername() {
+  return localStorage.getItem('adminUsername') ?? '';
+}

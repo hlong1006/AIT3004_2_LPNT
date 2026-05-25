@@ -1,7 +1,8 @@
 import React from 'react';
 import { Routes, Route, NavLink, Navigate } from 'react-router-dom';
-import { Users as UsersIcon, Plus, LogOut, Clock, Settings as SettingsIcon, Lock } from 'lucide-react';
+import { Users as UsersIcon, Plus, LogOut, Clock, Settings as SettingsIcon, Lock, LayoutDashboard } from 'lucide-react';
 import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
 import Enrollment from './pages/Enrollment';
 import Users from './pages/User';
 import Settings from './pages/Settings';
@@ -30,6 +31,10 @@ function App() {
       <Toast />
       {isLoggedIn && (
         <nav className="nav" role="navigation" aria-label="Main navigation">
+          <NavLink to="/dashboard" className={navClass} title="Dashboard">
+            <LayoutDashboard size={16} />
+            <span>Dashboard</span>
+          </NavLink>
           <NavLink to="/users" className={navClass} title="Danh sách nhân viên">
             <UsersIcon size={16} />
             <span>Danh Sách</span>
@@ -65,6 +70,7 @@ function App() {
       <Routes>
         <Route path="/"           element={<Login />} />
         <Route path="/login"      element={<Login />} />
+        <Route path="/dashboard"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="/enrollment" element={<ProtectedRoute><Enrollment /></ProtectedRoute>} />
         <Route path="/users"      element={<ProtectedRoute><Users /></ProtectedRoute>} />
         <Route path="/logs"       element={<ProtectedRoute><AccessLogs /></ProtectedRoute>} />

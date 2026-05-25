@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
 from app.db.postgres import get_db, Employee, AccessLog, Admin
-from app.api.routes.auth import get_current_admin
+from app.api.routes.auth import get_current_admin, require_super_admin
 from app.config import settings
 from app.services.enrollment_service import delete_employee_completely
 
@@ -34,13 +34,14 @@ class AdminCreate(BaseModel):
 @router.get("/admins")
 def list_admins(
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_super_admin),
 ):
     admins = db.query(Admin).order_by(Admin.created_at.asc()).all()
     return [
         {
             "id": str(a.id),
             "username": a.username,
+            "role": getattr(a, 'role', 'admin'),
             "is_active": a.is_active,
             "created_at": str(a.created_at),
             "is_self": str(a.id) == str(current_admin.id),
@@ -53,7 +54,7 @@ def list_admins(
 def create_admin(
     body: AdminCreate,
     db: Session = Depends(get_db),
-    _current_admin: Admin = Depends(get_current_admin),
+    _current_admin: Admin = Depends(require_super_admin),
 ):
     username = body.username.strip()
     if len(username) < 3:
@@ -81,7 +82,7 @@ def create_admin(
 def delete_admin(
     admin_id: str,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_super_admin),
 ):
     if str(current_admin.id) == admin_id:
         raise HTTPException(400, "Không thể xóa tài khoản đang đăng nhập")
@@ -89,6 +90,9 @@ def delete_admin(
     admin = db.query(Admin).filter(Admin.id == admin_id).first()
     if not admin:
         raise HTTPException(404, "Không tìm thấy tài khoản admin")
+
+    if getattr(admin, 'role', 'admin') == 'super_admin':
+        raise HTTPException(400, "Không thể xóa tài khoản Super Admin")
 
     total = db.query(Admin).count()
     if total <= 1:
@@ -213,6 +217,205 @@ def get_logs(
             "created_at":     str(l.created_at)
         }
         for l in rows
+    ]
+
+
+# ── Stats Overview ──
+@router.get("/stats/overview")
+def get_stats_overview(
+    db: Session = Depends(get_db),
+    _  = Depends(get_current_admin),
+):
+    from datetime import date, timedelta, datetime as dt
+
+    today = date.today()
+
+    total_employees = db.query(Employee).count()
+
+    # today's recognized check-ins
+    from sqlalchemy import func, cast, Date as SADate
+    checkins_today = (
+        db.query(AccessLog)
+        .filter(
+            func.cast(AccessLog.created_at, SADate) == today,
+            AccessLog.recognized == True,
+        )
+        .count()
+    )
+
+    # this week: Monday → today
+    week_start = today - timedelta(days=today.weekday())
+    checkins_this_week = (
+        db.query(AccessLog)
+        .filter(
+            AccessLog.created_at >= dt.combine(week_start, dt.min.time()),
+            AccessLog.recognized == True,
+        )
+        .count()
+    )
+
+    # last 7 days chart
+    seven_days_ago = today - timedelta(days=6)
+    rows = (
+        db.query(
+            func.cast(AccessLog.created_at, SADate).label("day"),
+            func.count().label("cnt"),
+        )
+        .filter(
+            AccessLog.created_at >= dt.combine(seven_days_ago, dt.min.time()),
+            AccessLog.recognized == True,
+        )
+        .group_by(func.cast(AccessLog.created_at, SADate))
+        .all()
+    )
+    counts_by_date = {str(r.day): r.cnt for r in rows}
+    checkins_last_7_days = [
+        {"date": str(seven_days_ago + timedelta(days=i)),
+         "count": counts_by_date.get(str(seven_days_ago + timedelta(days=i)), 0)}
+        for i in range(7)
+    ]
+
+    return {
+        "total_employees": total_employees,
+        "checkins_today": checkins_today,
+        "checkins_this_week": checkins_this_week,
+        "checkins_last_7_days": checkins_last_7_days,
+    }
+
+
+# ── Stats: checkins by date range ──
+@router.get("/stats/checkins-range")
+def get_checkins_range(
+    start_date: str,
+    end_date: str,
+    db: Session = Depends(get_db),
+    _  = Depends(get_current_admin),
+):
+    from datetime import date, timedelta, datetime as dt
+    from sqlalchemy import func, cast, Date as SADate
+
+    try:
+        start = date.fromisoformat(start_date)
+        end   = date.fromisoformat(end_date)
+    except ValueError:
+        raise HTTPException(400, "Ngày không hợp lệ, dùng định dạng YYYY-MM-DD")
+
+    if (end - start).days > 31:
+        raise HTTPException(400, "Khoảng ngày tối đa 31 ngày")
+    if start > end:
+        raise HTTPException(400, "start_date phải nhỏ hơn hoặc bằng end_date")
+
+    rows = (
+        db.query(
+            func.cast(AccessLog.created_at, SADate).label("day"),
+            func.count().label("cnt"),
+        )
+        .filter(
+            AccessLog.created_at >= dt.combine(start, dt.min.time()),
+            AccessLog.created_at <= dt.combine(end, dt.max.time()),
+            AccessLog.recognized == True,
+        )
+        .group_by(func.cast(AccessLog.created_at, SADate))
+        .all()
+    )
+    counts_by_date = {str(r.day): r.cnt for r in rows}
+    total_days = (end - start).days + 1
+    return [
+        {"date": str(start + timedelta(days=i)),
+         "count": counts_by_date.get(str(start + timedelta(days=i)), 0)}
+        for i in range(total_days)
+    ]
+
+
+# ── Stats: employees who checked in on a given date ──
+@router.get("/stats/checkins-by-date")
+def get_checkins_by_date(
+    date: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _  = Depends(get_current_admin),
+):
+    from datetime import date as date_type, datetime as dt
+    from sqlalchemy import func, cast, Date as SADate
+
+    if date:
+        try:
+            target = date_type.fromisoformat(date)
+        except ValueError:
+            raise HTTPException(400, "Ngày không hợp lệ, dùng định dạng YYYY-MM-DD")
+    else:
+        target = date_type.today()
+
+    rows = (
+        db.query(
+            AccessLog.person_id,
+            AccessLog.employee_code,
+            AccessLog.employee_name,
+            func.min(AccessLog.created_at).label("checkin_time"),
+        )
+        .filter(
+            func.cast(AccessLog.created_at, SADate) == target,
+            AccessLog.recognized == True,
+        )
+        .group_by(AccessLog.person_id, AccessLog.employee_code, AccessLog.employee_name)
+        .order_by(func.min(AccessLog.created_at).asc())
+        .all()
+    )
+    return [
+        {
+            "employee_id":   str(r.person_id) if r.person_id else None,
+            "employee_code": r.employee_code,
+            "employee_name": r.employee_name,
+            "checkin_time":  r.checkin_time.strftime("%H:%M:%S") if r.checkin_time else None,
+        }
+        for r in rows
+    ]
+
+
+# ── Stats: check-ins for a given week per employee ──
+@router.get("/stats/checkins-by-week")
+def get_checkins_by_week(
+    week_start: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _  = Depends(get_current_admin),
+):
+    from datetime import date as date_type, timedelta, datetime as dt
+    from sqlalchemy import func
+
+    if week_start:
+        try:
+            start = date_type.fromisoformat(week_start)
+        except ValueError:
+            raise HTTPException(400, "Ngày không hợp lệ, dùng định dạng YYYY-MM-DD")
+    else:
+        today = date_type.today()
+        start = today - timedelta(days=today.weekday())
+
+    end = start + timedelta(days=6)
+
+    rows = (
+        db.query(
+            AccessLog.person_id,
+            AccessLog.employee_code,
+            AccessLog.employee_name,
+            func.count().label("checkin_count"),
+        )
+        .filter(
+            AccessLog.created_at >= dt.combine(start, dt.min.time()),
+            AccessLog.created_at <= dt.combine(end, dt.max.time()),
+            AccessLog.recognized == True,
+        )
+        .group_by(AccessLog.person_id, AccessLog.employee_code, AccessLog.employee_name)
+        .order_by(func.count().desc())
+        .all()
+    )
+    return [
+        {
+            "employee_id":   str(r.person_id) if r.person_id else None,
+            "employee_code": r.employee_code,
+            "employee_name": r.employee_name,
+            "checkin_count": r.checkin_count,
+        }
+        for r in rows
     ]
 
 

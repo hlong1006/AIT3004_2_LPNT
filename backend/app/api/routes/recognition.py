@@ -63,6 +63,7 @@ async def recognize_stream(
                     "score_3d": result.score_3d,
                     "z_variance": result.z_variance,
                     "status": result.message,
+                    "checkin_status": result.checkin_status,
                     "timestamp": None,
                     "faces": [
                         {

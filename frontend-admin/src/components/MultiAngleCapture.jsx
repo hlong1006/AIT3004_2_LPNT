@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 
 const WASM_CDN  = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-const RAD_TO_DEG         = 180 / Math.PI;
+const HAND_MODEL_URL      = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task';
+const OCCLUSION_THRESHOLD = 0.15;
+const RAD_TO_DEG          = 180 / Math.PI;
 const DETECT_INTERVAL_MS = 1000 / 30;
 const HOLD_DURATION_MS   = 200;
 const SMOOTHING          = 0.7;
@@ -50,12 +52,42 @@ function angleDiff(a, b) {
   return d;
 }
 
+const RIGHT_EYE_IDX = [33, 160, 158, 133, 153, 144];
+const LEFT_EYE_IDX  = [362, 385, 387, 263, 373, 380];
+const EAR_THRESHOLD = 0.18;
+const EAR_CLOSED_MS = 500;
+
+function calcEAR(lms, idx) {
+  const [p1, p2, p3, p4, p5, p6] = idx.map(i => lms[i]);
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  return (d(p2, p6) + d(p3, p5)) / (2 * d(p1, p4));
+}
+
+function checkHandOcclusion(handLandmarks, faceLandmarks) {
+  if (!handLandmarks?.length || !faceLandmarks?.length) return false;
+  const fxs = faceLandmarks.map(l => l.x);
+  const fys = faceLandmarks.map(l => l.y);
+  const fxMin = Math.min(...fxs), fxMax = Math.max(...fxs);
+  const fyMin = Math.min(...fys), fyMax = Math.max(...fys);
+  const faceArea = (fxMax - fxMin) * (fyMax - fyMin);
+  if (faceArea <= 0) return false;
+  for (const hand of handLandmarks) {
+    const hxs = hand.map(l => l.x);
+    const hys = hand.map(l => l.y);
+    const ix = Math.max(0, Math.min(fxMax, Math.max(...hxs)) - Math.max(fxMin, Math.min(...hxs)));
+    const iy = Math.max(0, Math.min(fyMax, Math.max(...hys)) - Math.max(fyMin, Math.min(...hys)));
+    if ((ix * iy) / faceArea > OCCLUSION_THRESHOLD) return true;
+  }
+  return false;
+}
+
 export default function MultiAngleCapture({ onCapturesComplete, onReset, disabled }) {
   // ── Refs ──
   const videoRef      = useRef(null);
   const canvasRef     = useRef(null);
-  const landmarkerRef = useRef(null);
-  const lastDetectRef = useRef(0);
+  const landmarkerRef    = useRef(null);
+  const handLandmarkerRef = useRef(null);
+  const lastDetectRef    = useRef(0);
 
   const smoothedAnglesRef    = useRef({ yaw: 0, pitch: 0, roll: 0 });
   const handleCaptureRef     = useRef(null);
@@ -71,6 +103,7 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
   const activeDirRef         = useRef(null);
   const pendingSlotRef       = useRef(null);
   const captureHistoryRef    = useRef([]);
+  const eyesClosedStartRef   = useRef(null);
 
   // ── State ──
   const [frontalDone, setFrontalDone]         = useState(false);
@@ -113,14 +146,22 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
     (async () => {
       try {
         const vision = await FilesetResolver.forVisionTasks(WASM_CDN);
-        const lm = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
-          outputFacialTransformationMatrixes: true,
-          runningMode: 'VIDEO',
-          numFaces: 1,
-        });
-        if (cancelled) { lm.close(); return; }
+        const [lm, handLm] = await Promise.all([
+          FaceLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: MODEL_URL, delegate: 'CPU' },
+            outputFacialTransformationMatrixes: true,
+            runningMode: 'VIDEO',
+            numFaces: 1,
+          }),
+          HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'CPU' },
+            runningMode: 'VIDEO',
+            numHands: 2,
+          }),
+        ]);
+        if (cancelled) { lm.close(); handLm.close(); return; }
         landmarkerRef.current = lm;
+        handLandmarkerRef.current = handLm;
         setModelLoading(false);
       } catch {
         if (!cancelled) {
@@ -132,6 +173,7 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
     return () => {
       cancelled = true;
       if (landmarkerRef.current) { landmarkerRef.current.close(); landmarkerRef.current = null; }
+      if (handLandmarkerRef.current) { handLandmarkerRef.current.close(); handLandmarkerRef.current = null; }
     };
   }, []);
 
@@ -168,6 +210,27 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
                 else if (faceH < MIN_FACE_H) fStatus = 'small';
                 else if (faceH > MAX_FACE_H) fStatus = 'large';
                 else                         fStatus = 'ok';
+                // ── Occluded + EAR (priority: occluded > eyes_closed) ──
+                if (fStatus === 'ok') {
+                  const handLm = handLandmarkerRef.current;
+                  if (handLm) {
+                    try {
+                      const handRes = handLm.detectForVideo(video, now);
+                      if (checkHandOcclusion(handRes.landmarks, lms)) fStatus = 'occluded';
+                    } catch (_) {}
+                  }
+                }
+                if (fStatus === 'ok') {
+                  const avgEAR = (calcEAR(lms, RIGHT_EYE_IDX) + calcEAR(lms, LEFT_EYE_IDX)) / 2;
+                  if (avgEAR < EAR_THRESHOLD) {
+                    if (eyesClosedStartRef.current === null) eyesClosedStartRef.current = now;
+                    else if (now - eyesClosedStartRef.current >= EAR_CLOSED_MS) fStatus = 'eyes_closed';
+                  } else {
+                    eyesClosedStartRef.current = null;
+                  }
+                } else {
+                  eyesClosedStartRef.current = null;
+                }
                 faceOk = fStatus === 'ok';
               }
               setFaceStatus(fStatus);
@@ -252,6 +315,7 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
               setCurrentMag(0);
               if (activeDirRef.current !== null) { activeDirRef.current = null; setActiveDir(null); }
               holdStartRef.current = null;
+              eyesClosedStartRef.current = null;
             }
           } catch (_) { /* skip frame */ }
         }
@@ -332,7 +396,7 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
       ? '#ffc107'
       : started && !frontalDone && currentMag < FRONTAL_MAG_THRESHOLD && faceStatus === 'ok'
         ? '#ffc107'
-        : faceStatus === 'out' || faceStatus === 'small' || faceStatus === 'large'
+        : faceStatus === 'out' || faceStatus === 'small' || faceStatus === 'large' || faceStatus === 'occluded' || faceStatus === 'eyes_closed'
           ? '#ff6b6b'
           : faceStatus === 'ok'
             ? 'rgba(255,255,255,0.85)'
@@ -487,15 +551,17 @@ export default function MultiAngleCapture({ onCapturesComplete, onReset, disable
               {faceStatus && faceStatus !== 'ok' && (
                 <div style={{
                   alignSelf: 'center', fontSize: '13px',
-                  color: faceStatus === 'lost' ? '#adb5bd' : '#ffc107',
+                  color: '#ffc107',
                   background: 'rgba(0,0,0,0.6)', padding: '6px 14px',
                   borderRadius: '999px', textShadow: '0 1px 2px rgba(0,0,0,0.5)',
                 }}>
-                  {faceStatus === 'small'       ? '🔍 Lại gần hơn'
-                  : faceStatus === 'large'      ? '↩ Lùi ra xa hơn'
-                  : faceStatus === 'angle_lost' ? '↔ Mặt đang nghiêng quá — quay đầu nhẹ lại'
-                  : faceStatus === 'lost'       ? '👁 Không thấy mặt — vui lòng nhìn thẳng vào camera'
-                  : '📐 Đưa mặt vào khung'}
+                  {faceStatus === 'small'        ? 'Lại gần hơn'
+                  : faceStatus === 'large'       ? 'Lùi ra xa hơn'
+                  : faceStatus === 'angle_lost'  ? 'Mặt đang nghiêng quá — quay đầu nhẹ lại'
+                  : faceStatus === 'lost'        ? 'Không thấy mặt — vui lòng nhìn thẳng vào camera'
+                  : faceStatus === 'occluded'    ? 'Vui lòng bỏ tay khỏi mặt'
+                  : faceStatus === 'eyes_closed' ? 'Vui lòng mở mắt nhìn vào camera'
+                  : 'Đưa mặt vào khung'}
                 </div>
               )}
 
