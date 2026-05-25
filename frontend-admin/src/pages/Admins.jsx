@@ -31,8 +31,15 @@ const Admins = () => {
   const [loading, setLoading]     = useState(isSuperAdmin);
   const [username, setUsername]   = useState('');
   const [password, setPassword]   = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting]   = useState(null);
+
+  // ── Reset password (super_admin → admin) ──
+  const [resetTarget, setResetTarget]       = useState(null);
+  const [resetNewPw, setResetNewPw]         = useState('');
+  const [resetConfirmPw, setResetConfirmPw] = useState('');
+  const [resetting, setResetting]           = useState(false);
 
   // ── Change password ──
   const [oldPw, setOldPw]         = useState('');
@@ -55,6 +62,15 @@ const Admins = () => {
     if (isSuperAdmin) fetchAdmins();
   }, []);
 
+  useEffect(() => {
+    if (!resetTarget) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') { setResetTarget(null); setResetNewPw(''); setResetConfirmPw(''); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [resetTarget]);
+
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!username.trim() || username.trim().length < 3) {
@@ -63,16 +79,55 @@ const Admins = () => {
     if (!password || password.length < 6) {
       showToast('Mật khẩu tối thiểu 6 ký tự', 'warning'); return;
     }
+    if (confirmPassword !== password) {
+      showToast('Mật khẩu xác nhận không khớp', 'warning'); return;
+    }
     setSubmitting(true);
     try {
       await api.post('/api/admin/admins', { username: username.trim(), password }, { headers: authHeaders() });
-      setUsername(''); setPassword('');
+      setUsername(''); setPassword(''); setConfirmPassword('');
       showToast('✓ Tạo tài khoản thành công!', 'success');
       fetchAdmins();
     } catch (err) {
       showToast(err.response?.data?.detail || 'Lỗi khi tạo tài khoản', 'error');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openResetModal = (admin) => {
+    setResetTarget(admin);
+    setResetNewPw('');
+    setResetConfirmPw('');
+  };
+
+  const closeResetModal = () => {
+    setResetTarget(null);
+    setResetNewPw('');
+    setResetConfirmPw('');
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (!resetNewPw || resetNewPw.length < 6) {
+      showToast('Mật khẩu mới tối thiểu 6 ký tự', 'warning'); return;
+    }
+    if (resetNewPw !== resetConfirmPw) {
+      showToast('Mật khẩu xác nhận không khớp', 'warning'); return;
+    }
+    setResetting(true);
+    try {
+      await api.post(
+        `/api/admin/admins/${resetTarget.id}/reset-password`,
+        { new_password: resetNewPw },
+        { headers: authHeaders() }
+      );
+      showToast(`Đã reset mật khẩu cho ${resetTarget.username}`, 'success');
+      closeResetModal();
+    } catch (err) {
+      showToast(err.response?.data?.detail || 'Lỗi khi reset mật khẩu', 'error');
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -186,6 +241,12 @@ const Admins = () => {
                   disabled={submitting} autoComplete="new-password"
                   placeholder="Nhập mật khẩu (6+ ký tự)"
                 />
+                <Input
+                  label="Xác Nhận Mật Khẩu" type="password"
+                  value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+                  disabled={submitting} autoComplete="new-password"
+                  placeholder="Nhập lại mật khẩu"
+                />
                 <Button type="submit" variant="primary" disabled={submitting}
                   style={{ padding: '12px 20px', display: 'flex', justifyContent: 'center', gap: 8 }}>
                   {submitting
@@ -237,16 +298,26 @@ const Admins = () => {
                       <td className="dim">{new Date(a.created_at).toLocaleDateString('vi-VN')}</td>
                       <td className="center action-cell">
                         {canDelete ? (
-                          <Button
-                            variant="danger" disabled={deleting === a.id}
-                            onClick={() => handleDelete(a.id, a.username, a.is_self, a.role)}
-                            className="action-btn"
-                            style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                          >
-                            {deleting === a.id
-                              ? <><span className="spinner" style={{ width: 14, height: 14 }}></span>Đang xóa</>
-                              : <><Icon name="Trash2" size={14} />Xóa</>}
-                          </Button>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            <Button
+                              variant="secondary"
+                              onClick={() => openResetModal(a)}
+                              className="action-btn"
+                              style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                            >
+                              <KeyRound size={14} strokeWidth={1.5} />Reset Pass
+                            </Button>
+                            <Button
+                              variant="danger" disabled={deleting === a.id}
+                              onClick={() => handleDelete(a.id, a.username, a.is_self, a.role)}
+                              className="action-btn"
+                              style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                            >
+                              {deleting === a.id
+                                ? <><span className="spinner" style={{ width: 14, height: 14 }}></span>Đang xóa</>
+                                : <><Icon name="Trash2" size={14} />Xóa</>}
+                            </Button>
+                          </div>
                         ) : (
                           <span style={{ fontSize: 12, color: 'var(--text-dim)', fontStyle: 'italic' }}>—</span>
                         )}
@@ -271,6 +342,57 @@ const Admins = () => {
             {changePasswordCard}
           </div>
         </>
+      )}
+
+      {resetTarget && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
+          onClick={closeResetModal}
+        >
+          <div
+            className="card"
+            style={{ width: 400, boxShadow: '0 20px 60px rgba(0,0,0,0.3)', borderRadius: 'var(--radius, 12px)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <KeyRound size={20} strokeWidth={1.5} color="var(--accent)" />
+                Reset mật khẩu cho {resetTarget.username}
+              </h3>
+              <button
+                onClick={closeResetModal}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-dim)', fontSize: 20, lineHeight: 1, padding: 4 }}
+              >×</button>
+            </div>
+            <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <Input
+                label="Mật khẩu mới" type="password"
+                value={resetNewPw} onChange={e => setResetNewPw(e.target.value)}
+                disabled={resetting} autoComplete="new-password"
+                placeholder="Tối thiểu 6 ký tự"
+              />
+              <Input
+                label="Xác nhận mật khẩu mới" type="password"
+                value={resetConfirmPw} onChange={e => setResetConfirmPw(e.target.value)}
+                disabled={resetting} autoComplete="new-password"
+                placeholder="Nhập lại mật khẩu mới"
+              />
+              <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+                <Button type="submit" variant="primary" disabled={resetting}
+                  style={{ flex: 1, padding: '11px 16px', display: 'flex', justifyContent: 'center', gap: 8 }}>
+                  {resetting
+                    ? <><span className="spinner"></span>Đang reset...</>
+                    : <><KeyRound size={15} strokeWidth={1.5} />Reset</>}
+                </Button>
+                <Button type="button" variant="secondary" disabled={resetting}
+                  onClick={closeResetModal}
+                  style={{ flex: 1, padding: '11px 16px', display: 'flex', justifyContent: 'center' }}>
+                  Hủy
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

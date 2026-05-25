@@ -10,6 +10,7 @@ const Login = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -17,6 +18,13 @@ const Login = () => {
       navigate('/dashboard', { replace: true });
     }
   }, [navigate]);
+
+  useEffect(() => {
+    if (!showForgot) return;
+    const onKey = (e) => { if (e.key === 'Escape') setShowForgot(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showForgot]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -95,7 +103,41 @@ const Login = () => {
             )}
           </Button>
         </form>
+        <div style={{ textAlign: 'center', marginTop: 14 }}>
+          <button
+            type="button"
+            onClick={() => setShowForgot(true)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-dim)', fontSize: 13, textDecoration: 'underline', padding: 0 }}
+          >
+            Quên mật khẩu?
+          </button>
+        </div>
       </div>
+
+      {showForgot && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
+          onClick={() => setShowForgot(false)}
+        >
+          <div
+            className="card"
+            style={{ width: 380, boxShadow: '0 20px 60px rgba(0,0,0,0.3)', borderRadius: 'var(--radius, 12px)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>Quên mật khẩu?</h3>
+            <p style={{ margin: '0 0 20px', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+              Vui lòng liên hệ Super Admin để được reset mật khẩu. Hãy cung cấp tên đăng nhập của bạn.
+            </p>
+            <Button
+              type="button" variant="primary"
+              onClick={() => setShowForgot(false)}
+              style={{ width: '100%', padding: '11px 16px', display: 'flex', justifyContent: 'center' }}
+            >
+              Đã hiểu
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

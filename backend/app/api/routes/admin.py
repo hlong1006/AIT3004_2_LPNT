@@ -30,6 +30,10 @@ class AdminCreate(BaseModel):
     password: str
 
 
+class AdminResetPassword(BaseModel):
+    new_password: str
+
+
 # ── Admin accounts ──
 @router.get("/admins")
 def list_admins(
@@ -76,6 +80,28 @@ def create_admin(
         "id": str(admin.id),
         "username": admin.username,
     }
+
+
+@router.post("/admins/{admin_id}/reset-password")
+def reset_admin_password(
+    admin_id: str,
+    body: AdminResetPassword,
+    db: Session = Depends(get_db),
+    _current_admin: Admin = Depends(require_super_admin),
+):
+    if len(body.new_password) < 6:
+        raise HTTPException(400, "Mật khẩu phải có ít nhất 6 ký tự")
+
+    admin = db.query(Admin).filter(Admin.id == admin_id).first()
+    if not admin:
+        raise HTTPException(404, "Không tìm thấy tài khoản admin")
+
+    if getattr(admin, 'role', 'admin') == 'super_admin':
+        raise HTTPException(400, "Không thể reset mật khẩu tài khoản Super Admin")
+
+    admin.set_password(body.new_password)
+    db.commit()
+    return {"success": True, "message": f"Đã reset mật khẩu cho {admin.username}"}
 
 
 @router.delete("/admins/{admin_id}")
