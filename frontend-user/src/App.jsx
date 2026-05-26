@@ -22,6 +22,19 @@ export default function App() {
   }, []);
 
   const handleRecognition = useCallback((payload) => {
+    if (payload.checkin_status === 'spoof') {
+      setLatestResult({ spoof: true });
+      setTimeout(() => setLatestResult(null), 3000);
+      return;
+    }
+    if (payload.checkin_status === 'pending') {
+      setLatestResult({ pending: true, pending_count: payload.pending_count || 0 });
+      return;
+    }
+    if (payload.checkin_status === 'unknown') {
+      setLatestResult({ unknown: true });
+      return;
+    }
     const knownFace = payload.faces?.find((face) => face.name && face.name !== "Unknown");
     if (knownFace) {
       const event = {

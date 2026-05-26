@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
-from app.db.postgres import get_db, Employee, AccessLog, Admin
+from app.db.postgres import get_db, Employee, AccessLog, Admin, AdminAuditLog
 from app.api.routes.auth import get_current_admin, require_super_admin
 from app.config import settings
-from app.services.enrollment_service import delete_employee_completely
+from app.services.audit_log_service import log_action
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -58,7 +58,7 @@ def list_admins(
 def create_admin(
     body: AdminCreate,
     db: Session = Depends(get_db),
-    _current_admin: Admin = Depends(require_super_admin),
+    current_admin: Admin = Depends(require_super_admin),
 ):
     username = body.username.strip()
     if len(username) < 3:
@@ -75,6 +75,7 @@ def create_admin(
     db.add(admin)
     db.commit()
     db.refresh(admin)
+    log_action(db, str(current_admin.id), "create_admin", target_type="admin", target_id=str(admin.id), details={"username": admin.username})
     return {
         "success": True,
         "id": str(admin.id),
@@ -87,7 +88,7 @@ def reset_admin_password(
     admin_id: str,
     body: AdminResetPassword,
     db: Session = Depends(get_db),
-    _current_admin: Admin = Depends(require_super_admin),
+    current_admin: Admin = Depends(require_super_admin),
 ):
     if len(body.new_password) < 6:
         raise HTTPException(400, "Mật khẩu phải có ít nhất 6 ký tự")
@@ -101,6 +102,7 @@ def reset_admin_password(
 
     admin.set_password(body.new_password)
     db.commit()
+    log_action(db, str(current_admin.id), "reset_password", target_type="admin", target_id=str(admin.id), details={"username": admin.username})
     return {"success": True, "message": f"Đã reset mật khẩu cho {admin.username}"}
 
 
@@ -124,9 +126,11 @@ def delete_admin(
     if total <= 1:
         raise HTTPException(400, "Phải giữ ít nhất một tài khoản admin")
 
+    deleted_username = admin.username
     db.delete(admin)
     db.commit()
-    return {"success": True, "message": f"Đã xóa tài khoản {admin.username}"}
+    log_action(db, str(current_admin.id), "delete_admin", target_type="admin", target_id=admin_id, details={"username": deleted_username})
+    return {"success": True, "message": f"Đã xóa tài khoản {deleted_username}"}
 
 
 # ── Employee CRUD ──
@@ -135,7 +139,7 @@ def list_employees(
     db: Session = Depends(get_db),
     _           = Depends(get_current_admin)
 ):
-    employees = db.query(Employee).all()
+    employees = db.query(Employee).filter(Employee.is_active == True).all()
     return [
         {
             "id":         str(e.id),
@@ -155,7 +159,9 @@ def create_employee(
     db: Session = Depends(get_db),
     _           = Depends(get_current_admin)
 ):
-    existing = db.query(Employee).filter(Employee.code == body.code).first()
+    existing = db.query(Employee).filter(
+        Employee.code == body.code, Employee.is_active == True
+    ).first()
     if existing:
         raise HTTPException(400, f"Mã nhân viên {body.code} đã tồn tại")
 
@@ -206,12 +212,25 @@ def delete_employee(
     if not employee:
         raise HTTPException(404, "Không tìm thấy nhân viên")
 
+    from datetime import datetime as _dt
+    import logging as _log
     emp_code = employee.code
     emp_name = employee.name
-    delete_employee_completely(emp_code, db)
+    emp_uuid = str(employee.id)
+
+    employee.is_active = False
+    employee.deleted_at = _dt.now()
+    db.commit()
+
+    try:
+        from app.db.qdrant import delete_by_person
+        delete_by_person(emp_uuid)
+    except Exception as exc:
+        _log.getLogger(__name__).warning("[SoftDelete] Qdrant delete failed for %s: %s", emp_code, exc)
+
     return {
         "success": True,
-        "message": f"Đã xóa nhân viên {emp_name}",
+        "message": f"Đã vô hiệu hóa nhân viên {emp_name}",
         "deleted": {"emp_code": emp_code, "name": emp_name},
     }
 
@@ -229,6 +248,15 @@ def get_logs(
         query = query.filter(AccessLog.person_id == person_id)
 
     rows = query.limit(limit).all()
+
+    pids = {r.person_id for r in rows if r.person_id}
+    emp_status: dict[str, bool] = {}
+    if pids:
+        emp_status = {
+            str(e.id): e.is_active
+            for e in db.query(Employee.id, Employee.is_active).filter(Employee.id.in_(pids)).all()
+        }
+
     return [
         {
             "id":             str(l.id),
@@ -240,7 +268,8 @@ def get_logs(
             "camera_id":      l.camera_id,
             "access_granted": l.access_granted,
             "snapshot_key":   l.snapshot_key,
-            "created_at":     str(l.created_at)
+            "created_at":     str(l.created_at),
+            "is_active":      emp_status.get(str(l.person_id)) if l.person_id else None,
         }
         for l in rows
     ]
@@ -256,7 +285,7 @@ def get_stats_overview(
 
     today = date.today()
 
-    total_employees = db.query(Employee).count()
+    total_employees = db.query(Employee).filter(Employee.is_active == True).count()
 
     # today's recognized check-ins
     from sqlalchemy import func, cast, Date as SADate
@@ -383,15 +412,23 @@ def get_checkins_by_date(
             AccessLog.recognized == True,
         )
         .group_by(AccessLog.person_id, AccessLog.employee_code, AccessLog.employee_name)
-        .order_by(func.min(AccessLog.created_at).asc())
+        .order_by(func.min(AccessLog.created_at).desc())
         .all()
     )
+    pids = {r.person_id for r in rows if r.person_id}
+    emp_status: dict[str, bool] = {}
+    if pids:
+        emp_status = {
+            str(e.id): e.is_active
+            for e in db.query(Employee.id, Employee.is_active).filter(Employee.id.in_(pids)).all()
+        }
     return [
         {
             "employee_id":   str(r.person_id) if r.person_id else None,
             "employee_code": r.employee_code,
             "employee_name": r.employee_name,
             "checkin_time":  r.checkin_time.strftime("%H:%M:%S") if r.checkin_time else None,
+            "is_active":     emp_status.get(str(r.person_id)) if r.person_id else None,
         }
         for r in rows
     ]
@@ -434,12 +471,20 @@ def get_checkins_by_week(
         .order_by(func.count().desc())
         .all()
     )
+    pids = {r.person_id for r in rows if r.person_id}
+    emp_status: dict[str, bool] = {}
+    if pids:
+        emp_status = {
+            str(e.id): e.is_active
+            for e in db.query(Employee.id, Employee.is_active).filter(Employee.id.in_(pids)).all()
+        }
     return [
         {
             "employee_id":   str(r.person_id) if r.person_id else None,
             "employee_code": r.employee_code,
             "employee_name": r.employee_name,
             "checkin_count": r.checkin_count,
+            "is_active":     emp_status.get(str(r.person_id)) if r.person_id else None,
         }
         for r in rows
     ]
@@ -447,26 +492,95 @@ def get_checkins_by_week(
 
 # ── Settings ──
 class SystemSettings(BaseModel):
-    ai_threshold:     Optional[float] = None
-    liveness_enabled: Optional[bool]  = None
+    ai_threshold:       Optional[float] = None
+    liveness_enabled:   Optional[bool]  = None
+    liveness_score_min: Optional[float] = None
 
 
 @router.get("/settings")
-def get_settings(_ = Depends(get_current_admin)):
+def get_settings(_ = Depends(require_super_admin)):
     return {
-        "ai_threshold": settings.ai_threshold,
-        "liveness_enabled": settings.liveness_enabled
+        "ai_threshold":       settings.ai_threshold,
+        "liveness_enabled":   settings.liveness_enabled,
+        "liveness_score_min": settings.liveness_score_min,
     }
 
 
 @router.put("/settings")
 def update_settings(
     body: SystemSettings,
-    _ = Depends(get_current_admin)
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(require_super_admin),
 ):
-    from app.config import settings
-    if body.ai_threshold is not None:
-        settings.ai_threshold = body.ai_threshold
-    if body.liveness_enabled is not None:
-        settings.liveness_enabled = body.liveness_enabled
+    from app.config import settings as app_settings
+    changes: dict = {}
+
+    def _apply(field: str, value):
+        if value is not None and value != getattr(app_settings, field):
+            changes[field] = {"old": getattr(app_settings, field), "new": value}
+            setattr(app_settings, field, value)
+
+    _apply("ai_threshold",       body.ai_threshold)
+    _apply("liveness_enabled",   body.liveness_enabled)
+    _apply("liveness_score_min", body.liveness_score_min)
+
+    if changes:
+        log_action(db, str(current_admin.id), "update_settings", details={"changes": changes})
     return {"success": True, "message": "Cập nhật cấu hình thành công"}
+
+
+# ── Activity Logs ──
+@router.get("/activity-logs")
+def get_activity_logs(
+    limit: int = 50,
+    offset: int = 0,
+    action: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _: Admin = Depends(require_super_admin),
+):
+    from datetime import date as date_type, datetime as dt
+
+    query = db.query(AdminAuditLog).order_by(AdminAuditLog.created_at.desc())
+
+    if action:
+        query = query.filter(AdminAuditLog.action == action)
+    if date_from:
+        try:
+            d = date_type.fromisoformat(date_from)
+            query = query.filter(AdminAuditLog.created_at >= dt.combine(d, dt.min.time()))
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            d = date_type.fromisoformat(date_to)
+            query = query.filter(AdminAuditLog.created_at <= dt.combine(d, dt.max.time()))
+        except ValueError:
+            pass
+
+    total = query.count()
+    rows = query.offset(offset).limit(limit).all()
+
+    actor_ids = {r.actor_admin_id for r in rows if r.actor_admin_id}
+    actors: dict[str, str] = {}
+    if actor_ids:
+        admin_rows = db.query(Admin).filter(Admin.id.in_(actor_ids)).all()
+        actors = {str(a.id): a.username for a in admin_rows}
+
+    return {
+        "total": total,
+        "items": [
+            {
+                "id": str(r.id),
+                "actor_admin_id": str(r.actor_admin_id) if r.actor_admin_id else None,
+                "actor_username": actors.get(str(r.actor_admin_id)) if r.actor_admin_id else None,
+                "action": r.action,
+                "target_type": r.target_type,
+                "target_id": str(r.target_id) if r.target_id else None,
+                "details": r.details,
+                "created_at": str(r.created_at),
+            }
+            for r in rows
+        ],
+    }

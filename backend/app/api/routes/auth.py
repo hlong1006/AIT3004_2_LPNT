@@ -102,4 +102,6 @@ def change_password(
         raise HTTPException(400, "Mật khẩu mới phải có ít nhất 6 ký tự")
     current_admin.set_password(body.new_password)
     db.commit()
+    from app.services.audit_log_service import log_action
+    log_action(db, str(current_admin.id), "change_password")
     return {"success": True, "message": "Đổi mật khẩu thành công"}

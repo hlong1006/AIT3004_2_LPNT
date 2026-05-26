@@ -8,6 +8,14 @@ Hệ thống điểm danh và kiểm soát ra vào bằng nhận diện khuôn m
 - **Đăng ký nhân viên** bằng cách quét nhiều góc khuôn mặt để tăng độ chính xác
 - **Chống giả mạo (liveness)** để phân biệt người thật với ảnh in hoặc màn hình điện thoại
 - **Trang quản trị** để quản lý nhân viên, xem lịch sử ra vào kèm ảnh và điều chỉnh tham số hệ thống
+- **Phân quyền 2 cấp** (Super Admin / Admin) với reset mật khẩu và đổi mật khẩu cá nhân
+- **Nhật ký hoạt động** ghi lại các thao tác quản trị (tạo/xóa/đổi mật khẩu/cập nhật cài đặt)
+- **Multi-frame consensus**: chỉ ghi log khi 3 frame liên tiếp đồng thuận
+- **Gating thông minh**: phát hiện che mặt, nhắm mắt, mặt quá xa/gần — chặn frame không hợp lệ trước khi gửi backend
+- **Soft delete nhân viên**: giữ lịch sử check-in cũ, hiện badge "Đã nghỉ việc"
+- **Chống spam log**: 1 check-in/ngày/nhân viên, bỏ qua ghi log với người lạ
+- **Dashboard drill-down**: click thẻ thống kê → modal chi tiết theo ngày/tuần
+- **Health check endpoint** `/api/health` kiểm tra trạng thái 4 service realtime
 
 ## Công nghệ sử dụng
 
@@ -22,7 +30,7 @@ Hệ thống điểm danh và kiểm soát ra vào bằng nhận diện khuôn m
 | Hàng đợi tác vụ | Redis + Celery |
 | Triển khai | Docker Compose |
 
-**Pipeline AI:** MTCNN → ArcFace (512 chiều) → Qdrant (tìm kiếm cosine + đối chiếu landmark 3D) → MiniFASNet (chống giả mạo).
+**Pipeline AI:** MTCNN (phát hiện mặt) → MiniFASNet (chống giả mạo) → ArcFace (embedding 512 chiều) → MediaPipe FaceLandmarker (landmark 3D cho fusion matching) → Qdrant (cosine similarity search) → Multi-frame consensus (3 frame liên tiếp cùng person mới commit log).
 
 ## Kiến trúc hệ thống
 
@@ -38,72 +46,54 @@ Hệ thống được tổ chức theo tầng:
 Kiosk gửi luồng camera tới backend qua WebSocket, còn trang quản trị gọi API qua REST. Các tác vụ nặng được đẩy vào hàng đợi Redis để worker xử lý nền.
 
 ```mermaid
-flowchart TB
-    subgraph L1["NGƯỜI DÙNG"]
-        direction LR
-        EU["Người dùng cuối<br/>tại Kiosk"]
-        ADM["Quản trị viên<br/>HR / Admin"]
-    end
-    subgraph L2["CỔNG VÀO"]
-        NGINX["Nginx<br/>Reverse Proxy / Load Balancer"]
-    end
-    subgraph L3["TẦNG GIAO DIỆN"]
-        direction LR
-        KIOSK["Frontend Kiosk<br/>React + Vite"]
-        ADMINUI["Frontend Quản trị<br/>React + Vite"]
-    end
-    subgraph L4["TẦNG ỨNG DỤNG"]
-        API["Backend API — FastAPI"]
-        subgraph AICORE["Lõi AI"]
-            direction LR
-            DET["MTCNN<br/>Phát hiện mặt"]
-            EMB["ArcFace<br/>Embedding 512-D"]
-            LIVE["MiniFASNet<br/>Chống giả mạo"]
-        end
-    end
-    subgraph L5["TẦNG XỬ LÝ NỀN"]
-        direction LR
-        REDIS["Redis<br/>Message Broker"]
-        CELERY["Celery Worker"]
-        BEAT["Celery Beat<br/>tác vụ định kỳ"]
-    end
-    subgraph L6["TẦNG LƯU TRỮ"]
-        direction LR
-        PG["PostgreSQL<br/>CSDL quan hệ"]
-        QDRANT["Qdrant<br/>CSDL vector"]
-        MINIO["MinIO<br/>Lưu trữ ảnh"]
-    end
+graph LR
+    EU["Người dùng Kiosk"]
+    ADM["Quản trị viên"]
+
+    NGINX{{"Nginx<br/>Reverse Proxy"}}
+
+    KIOSK["Kiosk UI<br/>React + Vite"]
+    ADMINUI["Admin UI<br/>React + Vite"]
+
+    API["FastAPI Backend"]
+    AI["AI Pipeline<br/>MTCNN → ArcFace → MiniFASNet"]
+
+    REDIS[("Redis Broker")]
+    CELERY["Celery<br/>Worker + Beat"]
+
+    PG[("PostgreSQL")]
+    QDRANT[("Qdrant<br/>Vectors 512d")]
+    MINIO[("MinIO<br/>Ảnh khuôn mặt")]
+
     EU --> NGINX
     ADM --> NGINX
     NGINX --> KIOSK
     NGINX --> ADMINUI
-    KIOSK -. "WebSocket (stream camera)" .-> NGINX
-    ADMINUI -. "REST API" .-> NGINX
+    KIOSK -. WebSocket .-> API
+    ADMINUI -. REST .-> API
     NGINX --> API
-    API --> DET
-    DET --> EMB
-    EMB --> LIVE
+    API --> AI
     API --> PG
     API --> QDRANT
     API --> MINIO
     API --> REDIS
     REDIS --> CELERY
-    BEAT --> REDIS
-    CELERY --> PG
-    CELERY --> QDRANT
-    CELERY --> MINIO
-    classDef userL fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
-    classDef gateL fill:#fef3c7,stroke:#d97706,color:#78350f
-    classDef feL fill:#dcfce7,stroke:#16a34a,color:#14532d
-    classDef appL fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
-    classDef workL fill:#ffe4e6,stroke:#e11d48,color:#881337
-    classDef storeL fill:#f1f5f9,stroke:#475569,color:#1e293b
-    class EU,ADM userL
-    class NGINX gateL
-    class KIOSK,ADMINUI feL
-    class API,DET,EMB,LIVE appL
-    class REDIS,CELERY,BEAT workL
-    class PG,QDRANT,MINIO storeL
+    CELERY -. async .-> PG
+    CELERY -. async .-> MINIO
+
+    classDef user fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:2px
+    classDef gate fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:2px
+    classDef fe fill:#d1fae5,stroke:#059669,color:#065f46,stroke-width:2px
+    classDef be fill:#ede9fe,stroke:#7c3aed,color:#5b21b6,stroke-width:2px
+    classDef bg fill:#fce7f3,stroke:#db2777,color:#831843,stroke-width:2px
+    classDef store fill:#f1f5f9,stroke:#475569,color:#1e293b,stroke-width:2px
+
+    class EU,ADM user
+    class NGINX gate
+    class KIOSK,ADMINUI fe
+    class API,AI be
+    class REDIS,CELERY bg
+    class PG,QDRANT,MINIO store
 ```
 
 ## Yêu cầu hệ thống
@@ -169,6 +159,10 @@ docker compose logs -f
 |-----------|---------|--------|
 | Kiosk (nhận diện) | http://localhost | Dùng cho quét khuôn mặt tại kiosk |
 | Quản trị (Admin) | http://localhost:5174 | Trang quản trị hệ thống |
+| Backend API docs | http://localhost:8000/docs | FastAPI Swagger UI |
+| Qdrant dashboard | http://localhost:6333/dashboard | Xem vector embeddings |
+| MinIO console | http://localhost:9001 | Xem ảnh đã lưu (`minioadmin` / `minioadmin123`) |
+| Health check | http://localhost/api/health | JSON trạng thái 4 service backend |
 
 ### Tài khoản quản trị mặc định
 
@@ -176,6 +170,9 @@ docker compose logs -f
 - **Mật khẩu:** `admin123`
 
 > Nên đổi mật khẩu ngay sau khi triển khai để đảm bảo an toàn.
+
+> ⚠️ **BẮT BUỘC** đổi `JWT_SECRET` (`.env`) và mật khẩu admin trước khi public hệ thống.
+> Mặc định `admin / admin123` CHỈ dành cho local development.
 
 ### Nếu không mở được trang
 
@@ -194,20 +191,47 @@ Nếu bạn muốn tùy chỉnh cấu hình, hãy sao chép `.env.example` thàn
 - Các thông tin kết nối CSDL và dịch vụ khác
 - Các biến liên quan đến backup như `BACKUP_HOST_DIR`, `BACKUP_RETENTION_DAYS`, `BACKUP_INCLUDE_MINIO`
 
+## Triển khai ra Internet (tùy chọn)
+
+Hệ thống tích hợp **Cloudflare Tunnel** (service `cloudflared`) để expose Kiosk + Admin ra Internet **không cần mở port public**, SSL miễn phí tự động.
+
+### Cài đặt nhanh
+
+1. **Tạo tunnel** trên Cloudflare Zero Trust → Networks → Tunnels → copy token
+2. **Thêm vào `.env`**:
+```env
+CLOUDFLARED_TOKEN=<token-từ-Cloudflare>
+```
+3. **Cấu hình route** trong Cloudflare dashboard:
+   - `kiosk.your-domain.com` → `http://nginx:80`
+   - `admin.your-domain.com` → `http://frontend-admin:5174`
+4. **Khởi động**:
+```bash
+docker compose up -d cloudflared
+```
+
+Cloudflare tự cấp SSL Let's Encrypt — không cần config certbot.
+
+> Tip: dùng domain con (subdomain) bạn đã add vào Cloudflare. Nếu chưa có domain, bạn có thể test bằng Cloudflare Quick Tunnel (random URL `.trycloudflare.com`).
+
 ## Cấu trúc dự án
 
 ```
 .
 ├── backend/                # Dịch vụ FastAPI + lõi AI
-├── frontend-user/          # Giao diện Kiosk (nhận diện)
-├── frontend-admin/         # Giao diện quản trị
+│   ├── app/                # Source code (api, core, db, services, workers)
+│   ├── tests/              # Pytest test suite
+│   └── Dockerfile
+├── frontend-user/          # Giao diện Kiosk (React + Vite)
+├── frontend-admin/         # Giao diện quản trị (React + Vite)
 ├── nginx/                  # Cấu hình reverse proxy
-├── models/                 # Trọng số mô hình AI (best_model.pth)
-├── dataset/                # Dữ liệu ảnh khuôn mặt (raw + processed)
-├── scripts/                # Scripts tiện ích (thu thập ảnh, tiền xử lý)
-├── docs/                   # Tài liệu thiết kế hệ thống
-├── docker-compose.yml      # Cấu hình triển khai (chế độ CPU)
-├── docker-compose.gpu.yml  # Lớp phủ tùy chọn cho chế độ GPU
+├── models/                 # Trọng số AI (best_model.pth, face_landmarker.task)
+│                           # → xem chi tiết trong models/README.md
+├── scripts/                # Backup utilities + offline data prep
+├── docs/                   # Tài liệu bổ sung (BACKUP_GOOGLE_DRIVE.md)
+├── secrets/                # Service account JSON (gitignored)
+├── docker-compose.yml      # Cấu hình triển khai (CPU)
+├── docker-compose.gpu.yml  # Lớp phủ tùy chọn cho GPU
 ├── start.bat / start.sh    # Script khởi động tự dò GPU
 └── .env.example            # Mẫu biến môi trường
 ```

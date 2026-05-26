@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 
 from passlib.context import CryptContext  # type: ignore[reportMissingModuleSource]
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, create_engine
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, String, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from app.config import settings
@@ -22,9 +22,10 @@ class Employee(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     department: Mapped[str | None] = mapped_column(String(128), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
 
     face_images: Mapped[list["FaceImage"]] = relationship(back_populates="employee", cascade="all, delete-orphan")
@@ -74,6 +75,22 @@ class Admin(Base):
         return pwd_context.verify(raw_password, self.password_hash)
 
 
+class AdminAuditLog(Base):
+    __tablename__ = "admin_audit_logs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    actor_admin_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("admins.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    action: Mapped[str] = mapped_column(String(50), nullable=False)
+    target_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False, index=True)
+
+    actor: Mapped["Admin | None"] = relationship("Admin", foreign_keys=[actor_admin_id])
+
+
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -95,6 +112,53 @@ def ensure_default_admin() -> None:
             db.execute(text(
                 "ALTER TABLE admins ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'admin'"
             ))
+            db.commit()
+        except Exception:
+            db.rollback()
+
+        # Migrate: add deleted_at to employees (idempotent)
+        try:
+            db.execute(text(
+                "ALTER TABLE employees ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"
+            ))
+            db.commit()
+        except Exception:
+            db.rollback()
+
+        # Migrate: replace full unique constraint on employees.code with a partial
+        # unique index that only covers active rows, allowing reuse of codes from
+        # soft-deleted employees.
+        try:
+            row = db.execute(text("""
+                SELECT tc.constraint_name
+                FROM information_schema.table_constraints tc
+                JOIN information_schema.key_column_usage kcu
+                  ON tc.constraint_name = kcu.constraint_name
+                 AND tc.table_schema    = kcu.table_schema
+                WHERE tc.table_name      = 'employees'
+                  AND tc.constraint_type = 'UNIQUE'
+                  AND kcu.column_name    = 'code'
+                LIMIT 1
+            """)).first()
+            if row:
+                db.execute(text(f'ALTER TABLE employees DROP CONSTRAINT "{row[0]}"'))
+                db.commit()
+        except Exception:
+            db.rollback()
+
+        # Also drop full unique index created by SQLAlchemy's index=True+unique=True combo
+        try:
+            db.execute(text("DROP INDEX IF EXISTS ix_employees_code"))
+            db.commit()
+        except Exception:
+            db.rollback()
+
+        try:
+            db.execute(text("""
+                CREATE UNIQUE INDEX IF NOT EXISTS employees_active_code_unique
+                  ON employees(code)
+                  WHERE is_active = true
+            """))
             db.commit()
         except Exception:
             db.rollback()

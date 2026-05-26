@@ -86,7 +86,7 @@ const Admins = () => {
     try {
       await api.post('/api/admin/admins', { username: username.trim(), password }, { headers: authHeaders() });
       setUsername(''); setPassword(''); setConfirmPassword('');
-      showToast('✓ Tạo tài khoản thành công!', 'success');
+      showToast('Tạo tài khoản thành công!', 'success');
       fetchAdmins();
     } catch (err) {
       showToast(err.response?.data?.detail || 'Lỗi khi tạo tài khoản', 'error');
@@ -138,7 +138,7 @@ const Admins = () => {
     setDeleting(id);
     try {
       await api.delete(`/api/admin/admins/${id}`, { headers: authHeaders() });
-      showToast('✓ Xóa tài khoản thành công!', 'success');
+      showToast('Xóa tài khoản thành công!', 'success');
       fetchAdmins();
     } catch (err) {
       showToast(err.response?.data?.detail || 'Lỗi khi xóa tài khoản', 'error');
@@ -160,7 +160,7 @@ const Admins = () => {
         { headers: authHeaders() }
       );
       setOldPw(''); setNewPw(''); setConfirmPw('');
-      showToast('✓ Đổi mật khẩu thành công!', 'success');
+      showToast('Đổi mật khẩu thành công!', 'success');
     } catch (err) {
       showToast(err.response?.data?.detail || 'Lỗi khi đổi mật khẩu', 'error');
     } finally {

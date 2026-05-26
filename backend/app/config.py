@@ -53,8 +53,7 @@ class Settings(BaseSettings):
     fusion_weight_2d: float   = 0.7
     fusion_weight_3d: float   = 0.3
     landmark_d_max: float     = 5.0
-    antispoof_enabled: bool   = True
-    z_variance_min: float     = 0.0001
+    liveness_score_min: float = 0.6
 
     # ── JWT ──
     jwt_secret: str         = "your-secret-key-here"

@@ -24,8 +24,10 @@ class EnrollmentResult:
 
 
 def check_employee_exists(emp_code: str, db: Session) -> dict | None:
-    """Trả về {emp_code, name, points_count} nếu tồn tại, None nếu chưa."""
-    employee = db.query(Employee).filter(Employee.code == emp_code).first()
+    """Trả về {emp_code, name, points_count} nếu active employee tồn tại, None nếu chưa."""
+    employee = db.query(Employee).filter(
+        Employee.code == emp_code, Employee.is_active == True
+    ).first()
     if not employee:
         return None
     points_count = (
@@ -36,7 +38,9 @@ def check_employee_exists(emp_code: str, db: Session) -> dict | None:
 
 def delete_employee_completely(emp_code: str, db: Session) -> None:
     """Xóa employee khỏi 4 nơi theo thứ tự an toàn."""
-    employee = db.query(Employee).filter(Employee.code == emp_code).first()
+    employee = db.query(Employee).filter(
+        Employee.code == emp_code, Employee.is_active == True
+    ).first()
     if not employee:
         return
 

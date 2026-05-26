@@ -28,7 +28,7 @@ opencv-python-headless==4.9.0.80
 numpy==1.26.4
 Pillow==10.3.0
 mediapipe==0.10.14
-deepface==0.0.79
+deepface>=0.0.93
 tensorflow==2.15.1
 
 # ── Auth ──

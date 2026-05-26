@@ -92,10 +92,10 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
       socket.onopen    = () => { setStatus("WebSocket đã kết nối"); startCaptureLoop(); };
       socket.onmessage = (event) => {
         const payload = JSON.parse(event.data);
-        drawOverlay(payload.faces || []);
+        drawOverlay(payload.faces || [], payload.checkin_status);
         if (faceStatusRef.current === 'ok') {
           onRecognition?.(payload);
-          if (payload.matched) {
+          if (payload.matched || payload.checkin_status === 'spoof') {
             cooldownUntilRef.current = Date.now() + 3000;
           }
         }
@@ -272,7 +272,7 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
     isSendingRef.current = true;
   }
 
-  function drawOverlay(faces) {
+  function drawOverlay(faces, checkinStatus) {
     const canvas = overlayCanvasRef.current;
     const video  = videoRef.current;
     if (!canvas || !video) return;
@@ -287,7 +287,24 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     faces.forEach((face) => {
-      const color = face.name && face.name !== "Unknown" ? "#10b981" : "#ef4444";
+      let color, label;
+      if (checkinStatus === 'spoof') {
+        color = '#dc2626';
+        label = 'Giả mạo';
+      } else if (checkinStatus === 'pending') {
+        color = '#f59e0b';
+        label = 'Đang xác nhận...';
+      } else if (checkinStatus === 'new_checkin' || checkinStatus === 'already_checked_in') {
+        color = '#10b981';
+        label = `${face.name} (${((face.confidence || 0) * 100).toFixed(1)}%)`;
+      } else if (checkinStatus === 'unknown') {
+        color = '#ef4444';
+        label = `Unknown (${((face.confidence || 0) * 100).toFixed(1)}%)`;
+      } else {
+        color = 'rgba(148,163,184,0.7)';
+        label = null;
+      }
+
       const x = face.x * scaleX;
       const y = face.y * scaleY;
       const w = face.w * scaleX;
@@ -296,21 +313,17 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
       ctx.lineWidth   = 3;
       ctx.strokeRect(x, y, w, h);
 
-      // Un-flip text: the canvas element is CSS scaleX(-1) via parent, so apply a
-      // mirror transform on the context to keep labels readable.
-      // Anchor at (canvas.width - x - w) in the flipped coord space maps the label
-      // to the top-left corner of the visually-mirrored bbox.
-      ctx.save();
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
-      ctx.fillStyle = color;
-      ctx.font      = "500 14px Inter, sans-serif";
-      ctx.fillText(
-        `${face.name || "Unknown"} (${((face.confidence || 0) * 100).toFixed(1)}%)`,
-        canvas.width - x - w,
-        Math.max(18, y - 8),
-      );
-      ctx.restore();
+      if (label) {
+        // Un-flip text: the canvas element is CSS scaleX(-1) via parent, so apply a
+        // mirror transform on the context to keep labels readable.
+        ctx.save();
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.fillStyle = color;
+        ctx.font      = "500 14px Inter, sans-serif";
+        ctx.fillText(label, canvas.width - x - w, Math.max(18, y - 8));
+        ctx.restore();
+      }
     });
   }
 

@@ -86,6 +86,18 @@ function Modal({ title, onClose, children }) {
   );
 }
 
+function StatusBadge({ isActive }) {
+  return (isActive === true) ? (
+    <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'rgba(16,185,129,0.12)', color: '#059669', whiteSpace: 'nowrap' }}>
+      Đang làm việc
+    </span>
+  ) : (
+    <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 4, background: 'var(--bg-dim,#f1f5f9)', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+      Đã nghỉ việc
+    </span>
+  );
+}
+
 function ModalTable({ columns, rows, emptyText }) {
   if (rows === null) {
     return (
@@ -119,7 +131,7 @@ function ModalTable({ columns, rows, emptyText }) {
           <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
             {columns.map((c) => (
               <td key={c.key} style={{ padding: '10px 20px', color: 'var(--text)' }}>
-                {row[c.key] ?? '—'}
+                {c.render ? c.render(row[c.key], row) : (row[c.key] ?? '—')}
               </td>
             ))}
           </tr>
@@ -391,8 +403,9 @@ const Dashboard = () => {
           <ModalTable
             columns={[
               { key: 'employee_code', label: 'Mã NV' },
-              { key: 'employee_name', label: 'Tên NV' },
+              { key: 'employee_name', label: 'Tên NV', render: (val) => val ?? '—' },
               { key: 'checkin_time', label: 'Giờ check-in' },
+              { key: 'is_active', label: 'Trạng thái', render: (val) => <StatusBadge isActive={val} /> },
             ]}
             rows={modalDateRows}
             emptyText="Chưa có ai điểm danh ngày này"
@@ -409,8 +422,9 @@ const Dashboard = () => {
           <ModalTable
             columns={[
               { key: 'employee_code', label: 'Mã NV' },
-              { key: 'employee_name', label: 'Tên NV' },
+              { key: 'employee_name', label: 'Tên NV', render: (val) => val ?? '—' },
               { key: 'checkin_count', label: 'Số lần' },
+              { key: 'is_active', label: 'Trạng thái', render: (val) => <StatusBadge isActive={val} /> },
             ]}
             rows={modalWeekRows}
             emptyText="Chưa có check-in nào tuần này"

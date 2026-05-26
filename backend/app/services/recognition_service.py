@@ -1,7 +1,6 @@
 # backend/app/services/recognition_service.py
 
 import logging
-import numpy as np
 from dataclasses import dataclass
 from typing import Optional
 
@@ -29,7 +28,6 @@ class RecognitionResult:
     access_granted: bool
     score_2d: float = 0.0
     score_3d: Optional[float] = None
-    z_variance: Optional[float] = None
     checkin_status: Optional[str] = None
 
 
@@ -80,35 +78,17 @@ class RecognitionService:
                 raise
 
             landmarks_3d = None
-            z_variance   = None
             if settings.landmark_3d_enabled:
                 try:
                     landmarks_3d = compute_landmarks_3d(image_bytes)
-                    if landmarks_3d:
-                        z_vals     = [landmarks_3d[i] for i in range(2, len(landmarks_3d), 3)]
-                        z_variance = float(np.var(z_vals))
                 except Exception as _e:
                     print(f"[ERROR][Landmark block] {type(_e).__name__}: {_e}", flush=True)
                     print(_tb.format_exc(), flush=True)
 
-            if (settings.antispoof_enabled
-                    and z_variance is not None
-                    and z_variance < settings.z_variance_min):
-                logger.warning(
-                    f"[AntiSpoof] REJECTED camera={camera_id} z_variance={z_variance:.6f}"
-                )
-                return RecognitionResult(
-                    success=False, matched=False, person_id=None, name=None,
-                    confidence=0.0, bbox=detected.bbox, is_live=False,
-                    message="Phát hiện ảnh giả mạo", access_granted=False,
-                    z_variance=z_variance
-                )
-
             match: MatchResult = face_matcher.match(embedding, landmarks_3d=landmarks_3d)
             print(
                 f"[Fusion] camera={camera_id} 2D={match.score_2d:.4f} "
-                f"3D={match.score_3d} final={match.confidence:.4f} "
-                f"z_var={z_variance}",
+                f"3D={match.score_3d} final={match.confidence:.4f}",
                 flush=True
             )
 
@@ -144,7 +124,6 @@ class RecognitionService:
                 checkin_status=checkin_status,
                 score_2d=match.score_2d,
                 score_3d=match.score_3d,
-                z_variance=z_variance
             )
 
         except Exception as e:

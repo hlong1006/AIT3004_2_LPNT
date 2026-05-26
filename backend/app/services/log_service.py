@@ -55,6 +55,10 @@ class LogService:
             employee_code = emp.code if emp else None
             employee_name = emp.name if emp else None
 
+            # Edge case: Qdrant delete failed → nhân viên đã nghỉ, bỏ qua
+            if emp and not emp.is_active:
+                return None
+
             # ── Ghi vào PostgreSQL ──
             log = AccessLog(
                 person_id=person_id,

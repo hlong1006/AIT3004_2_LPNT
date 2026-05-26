@@ -27,11 +27,11 @@ export default function RecognitionResult({ result }) {
         setDisplayResult(null);
         setAnimClass('');
       }, 200);
-    } else if (result && !result.unknown) {
+    } else if (result && !result.unknown && !result.pending && !result.spoof) {
       setDisplayResult(result);
       setAnimClass('anim-enter-success');
       timerRef.current = setTimeout(() => setAnimClass(''), 400);
-    } else if (result && result.unknown) {
+    } else if (result && (result.unknown || result.spoof)) {
       setDisplayResult(result);
       setAnimClass('anim-shake');
       timerRef.current = setTimeout(() => setAnimClass(''), 400);
@@ -51,10 +51,31 @@ export default function RecognitionResult({ result }) {
     );
   }
 
+  if (displayResult.spoof) {
+    return (
+      <div className={`recognition-card recognition-spoof ${animClass}`}>
+        <div className="result-label" style={{ color: '#b91c1c' }}>Phát hiện ảnh giả mạo</div>
+        <div className="result-meta"><span>Vui lòng nhìn trực tiếp vào camera</span></div>
+      </div>
+    );
+  }
+
   if (displayResult.unknown) {
     return (
       <div className={`recognition-card recognition-unknown ${animClass}`}>
         <p>Không nhận diện được nhân viên này</p>
+      </div>
+    );
+  }
+
+  if (displayResult.pending) {
+    const count = displayResult.pending_count || 0;
+    const dots = [0, 1, 2].map(i => i < count ? '●' : '○').join(' ');
+    return (
+      <div className={`recognition-card recognition-pending ${animClass}`}>
+        <div className="result-label" style={{ color: '#92400e' }}>Đang xác nhận danh tính...</div>
+        <div className="result-meta"><span>Vui lòng giữ nguyên vị trí</span></div>
+        <div style={{ fontSize: 22, letterSpacing: 6, marginTop: 10, color: '#b45309' }}>{dots}</div>
       </div>
     );
   }

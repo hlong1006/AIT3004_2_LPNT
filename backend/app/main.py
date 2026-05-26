@@ -1,18 +1,93 @@
 # backend/app/main.py
 
+import asyncio
+from datetime import datetime, timezone
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
+
 from app.config import settings
 from app.api.routes import auth, enrollment, recognition, admin
+
+
+# ── Health cache — written by background poller, read by endpoint ──
+_health_cache: dict = {
+    "status": "ok",
+    "components": {
+        "database": "ok",
+        "qdrant":   "ok",
+        "redis":    "ok",
+        "minio":    "ok",
+    },
+    "checked_at": None,
+}
+
+
+async def _health_poller() -> None:
+    from sqlalchemy import text
+
+    async def safe_ping(fn) -> str:
+        try:
+            await asyncio.wait_for(asyncio.to_thread(fn), timeout=1.5)
+            return "ok"
+        except Exception:
+            return "down"
+
+    def _check_postgres():
+        from app.db.postgres import SessionLocal
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+        finally:
+            db.close()
+
+    def _check_qdrant():
+        from app.db.qdrant import qdrant_client
+        qdrant_client.get_collections()
+
+    def _check_redis():
+        import redis as _redis
+        r = _redis.Redis.from_url(
+            settings.redis_url,
+            socket_connect_timeout=1,
+            socket_timeout=1,
+        )
+        r.ping()
+
+    def _check_minio():
+        from app.db.minio import minio_client
+        minio_client.list_buckets()
+
+    while True:
+        try:
+            db_s, qd_s, rd_s, mn_s = await asyncio.gather(
+                safe_ping(_check_postgres),
+                safe_ping(_check_qdrant),
+                safe_ping(_check_redis),
+                safe_ping(_check_minio),
+            )
+            components = {
+                "database": db_s,
+                "qdrant":   qd_s,
+                "redis":    rd_s,
+                "minio":    mn_s,
+            }
+            down_count = sum(1 for v in components.values() if v == "down")
+            overall = "ok" if down_count == 0 else "degraded" if down_count <= 2 else "down"
+            _health_cache.update({
+                "status":     overall,
+                "components": components,
+                "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            })
+        except Exception:
+            pass
+        await asyncio.sleep(1.5)
 
 
 # ── Startup / Shutdown ──
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Chạy khi khởi động và tắt server."""
-
-    # ── STARTUP ──
     print("[Startup] Khởi động hệ thống...")
 
     from app.db.postgres import Base, engine, ensure_default_admin
@@ -33,11 +108,14 @@ async def lifespan(app: FastAPI):
     from app.core.face_embedder import face_embedder
     print("[Startup] AI Models")
 
+    poller = asyncio.create_task(_health_poller())
+    print("[Startup] Health poller (1.5s interval)")
+
     print("[Startup] Hệ thống sẵn sàng")
 
     yield
 
-    # ── SHUTDOWN ──
+    poller.cancel()
     print("[Shutdown] Đang tắt hệ thống...")
 
 
@@ -69,11 +147,7 @@ app.include_router(recognition.router)
 app.include_router(admin.router)
 
 
-# ── Health check ──
+# ── Health check — instant, reads from cache ──
 @app.get("/api/health")
-def health_check():
-    return {
-        "status":  "ok",
-        "version": "1.0.0",
-        "app":     settings.app_name
-    }
+async def health_check():
+    return _health_cache

@@ -1,81 +1,84 @@
 # backend/app/core/liveness.py
-
-import cv2
+import os
+import logging
+import tempfile
 import numpy as np
 from dataclasses import dataclass
+from deepface import DeepFace
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
 class LivenessResult:
-    """Kết quả kiểm tra liveness."""
     is_live: bool
     score: float
     message: str
 
 
 class LivenessDetector:
-    """
-    Anti-spoofing dùng DeepFace (MiniFASNet bên trong).
-    Cần ảnh gốc full-frame (image_bytes) vì MiniFASNet yêu cầu
-    crop rộng với viền nền — không dùng crop 112×112 của ArcFace.
-    """
+    """MiniFASNet anti-spoofing via DeepFace built-in (>=0.0.93)."""
 
     def check(self, face_array: np.ndarray, image_bytes: bytes = None) -> LivenessResult:
         if not settings.liveness_enabled:
-            return LivenessResult(is_live=True, score=1.0, message="Liveness check tắt")
+            return LivenessResult(is_live=True, score=1.0, message="Liveness tat")
 
         if image_bytes is None:
-            print("[Liveness] WARNING: no full image bytes, skipping anti-spoof", flush=True)
-            return LivenessResult(is_live=True, score=1.0, message="Liveness check bỏ qua (không có ảnh gốc)")
+            logger.error("[Liveness] image_bytes=None - cannot run anti-spoof")
+            return LivenessResult(is_live=True, score=1.0, message="No bytes")
 
+        tmp_path = None
         try:
-            from deepface import DeepFace
+            # Write FULL image (not cropped face) to temp file
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as f:
+                f.write(image_bytes)
+                tmp_path = f.name
 
-            nparr  = np.frombuffer(image_bytes, np.uint8)
-            img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-            if img_bgr is None:
-                raise ValueError("Không decode được ảnh từ image_bytes")
-
-            faces = DeepFace.extract_faces(
-                img_path=img_bgr,
+            results = DeepFace.extract_faces(
+                img_path=tmp_path,
+                detector_backend="mtcnn",
                 anti_spoofing=True,
                 enforce_detection=False,
-                detector_backend="opencv",
             )
 
-            if not faces:
-                print("[Liveness] score=None is_real=None (DeepFace không detect được mặt)", flush=True)
-                return LivenessResult(is_live=True, score=0.5, message="DeepFace không phát hiện mặt, cho qua")
+            if not results:
+                logger.warning("[Liveness] DeepFace returned no faces")
+                # Cannot judge -> pass through, let recognition handle no-face case
+                return LivenessResult(is_live=True, score=1.0, message="No face")
 
-            face_data       = faces[0]
-            is_real         = face_data.get("is_real", True)
-            antispoof_score = float(face_data.get("antispoof_score", 0.5))
-            print(f"[Liveness] antispoof_score={antispoof_score:.4f} is_real={is_real}", flush=True)
+            face = results[0]
+            is_real = bool(face.get("is_real", True))
+            anti_score = float(face.get("antispoof_score", 1.0))
 
-            if is_real:
-                return LivenessResult(
-                    is_live=True,
-                    score=round(antispoof_score, 4),
-                    message="Khuôn mặt thật",
-                )
-            else:
+            logger.info(
+                f"[Liveness] is_real={is_real} score={anti_score:.4f} "
+                f"keys={list(face.keys())}"
+            )
+
+            if not is_real:
                 return LivenessResult(
                     is_live=False,
-                    score=round(antispoof_score, 4),
-                    message="Phát hiện ảnh giả / màn hình",
+                    score=anti_score,
+                    message=f"Phat hien gia mao (score={anti_score:.2f})"
                 )
 
-        except ValueError as e:
-            if "Spoof detected" in str(e):
-                print(f"[Liveness] Spoof detected (ValueError): {e}", flush=True)
-                return LivenessResult(is_live=False, score=0.0, message="Phát hiện ảnh giả / màn hình")
-            print(f"[Liveness] ValueError: {e}, fallback is_live=True", flush=True)
-            return LivenessResult(is_live=True, score=0.5, message=f"Lỗi kiểm tra: {str(e)}")
+            return LivenessResult(is_live=True, score=anti_score, message="OK")
+
+        except TypeError as e:
+            logger.error(f"[Liveness] TypeError (deepface version too old?): {e}")
+            return LivenessResult(is_live=True, score=1.0, message="Liveness unavailable")
         except Exception as e:
-            print(f"[Liveness] {type(e).__name__}: {e}, fallback is_live=True", flush=True)
-            return LivenessResult(is_live=True, score=0.5, message=f"Lỗi kiểm tra: {str(e)}")
+            import traceback
+            logger.error(f"[Liveness] Exception: {type(e).__name__}: {e}")
+            logger.error(traceback.format_exc())
+            return LivenessResult(is_live=True, score=1.0, message="Liveness error")
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except Exception:
+                    pass
 
 
-# Singleton
 liveness_detector = LivenessDetector()

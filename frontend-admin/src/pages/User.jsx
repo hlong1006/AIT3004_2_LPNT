@@ -38,7 +38,7 @@ const Users = () => {
       await api.delete(`/api/admin/employees/${id}`, {
         headers: authHeaders(),
       });
-      showToast(`✓ Xóa "${name}" thành công!`, 'success');
+      showToast(`Xóa "${name}" thành công!`, 'success');
       fetchUsers();
     } catch (error) {
       const msg = error.response?.data?.detail || 'Lỗi khi xóa';
