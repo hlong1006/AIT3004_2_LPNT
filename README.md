@@ -173,6 +173,20 @@ docker compose logs -f
 > ⚠️ **BẮT BUỘC** đổi `JWT_SECRET` (`.env`) và mật khẩu admin trước khi public hệ thống.
 > Mặc định `admin / admin123` CHỈ dành cho local development.
 
+### Khởi tạo / Reset tài khoản admin
+
+Hệ thống **tự động tạo super admin** (`admin / admin123`) khi database rỗng — lần đầu chạy hoặc sau `docker compose down -v`. Bạn KHÔNG cần làm gì thêm.
+
+Nếu muốn reset thủ công (vd: bị khóa tài khoản, hoặc seed dữ liệu mẫu để test):
+
+```bash
+docker compose exec backend python /scripts/seed_db.py
+```
+
+Script này tạo:
+- Super admin: `admin / admin123` (nếu chưa có)
+- 4 nhân viên mẫu (EMP001–EMP004) cho test enrollment
+
 ### Nếu không mở được trang
 
 - Đợi 1–2 phút để các container khởi động xong

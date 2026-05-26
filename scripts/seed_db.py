@@ -1,10 +1,14 @@
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-BACKEND_DIR = ROOT / "backend"
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
+
+def _backend_root() -> Path:
+    if Path("/app/app").exists():
+        return Path("/app")
+    return Path(__file__).resolve().parents[1] / "backend"
+
+
+sys.path.insert(0, str(_backend_root()))
 
 from app.db.postgres import Admin, Base, Employee, SessionLocal, engine  # noqa: E402  # type: ignore[reportMissingImports]
 
@@ -15,7 +19,7 @@ def seed() -> None:
     try:
         admin = db.query(Admin).filter(Admin.username == "admin").first()
         if not admin:
-            admin = Admin(username="admin")
+            admin = Admin(username="admin", role="super_admin")
             admin.set_password("admin123")
             db.add(admin)
 

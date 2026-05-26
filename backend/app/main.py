@@ -90,9 +90,17 @@ async def _health_poller() -> None:
 async def lifespan(app: FastAPI):
     print("[Startup] Khởi động hệ thống...")
 
-    from app.db.postgres import Base, engine, ensure_default_admin
+    from app.db.postgres import Base, engine, ensure_default_admin, SessionLocal, Admin
     Base.metadata.create_all(bind=engine)
-    ensure_default_admin()
+    try:
+        _db = SessionLocal()
+        _needs_seed = _db.query(Admin).count() == 0
+        _db.close()
+        ensure_default_admin()
+        if _needs_seed:
+            print("[Startup] Created default super admin: admin/admin123", flush=True)
+    except Exception as e:
+        print(f"[Startup] Auto-seed admin failed: {e}", flush=True)
     print("[Startup] PostgreSQL")
 
     from app.db.qdrant import init_collection
