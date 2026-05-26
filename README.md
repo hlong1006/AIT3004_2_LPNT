@@ -159,7 +159,6 @@ docker compose logs -f
 |-----------|---------|--------|
 | Kiosk (nhận diện) | http://localhost | Dùng cho quét khuôn mặt tại kiosk |
 | Quản trị (Admin) | http://localhost:5174 | Trang quản trị hệ thống |
-| Backend API docs | http://localhost:8000/docs | FastAPI Swagger UI |
 | Qdrant dashboard | http://localhost:6333/dashboard | Xem vector embeddings |
 | MinIO console | http://localhost:9001 | Xem ảnh đã lưu (`minioadmin` / `minioadmin123`) |
 | Health check | http://localhost/api/health | JSON trạng thái 4 service backend |
