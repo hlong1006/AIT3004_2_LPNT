@@ -159,7 +159,6 @@ docker compose logs -f
 |-----------|---------|--------|
 | Kiosk (nhận diện) | http://localhost | Dùng cho quét khuôn mặt tại kiosk |
 | Quản trị (Admin) | http://localhost:5174 | Trang quản trị hệ thống |
-| Backend API docs | http://localhost:8000/docs | FastAPI Swagger UI |
 | Qdrant dashboard | http://localhost:6333/dashboard | Xem vector embeddings |
 | MinIO console | http://localhost:9001 | Xem ảnh đã lưu (`minioadmin` / `minioadmin123`) |
 | Health check | http://localhost/api/health | JSON trạng thái 4 service backend |
@@ -191,7 +190,7 @@ Nếu bạn muốn tùy chỉnh cấu hình, hãy sao chép `.env.example` thàn
 - Các thông tin kết nối CSDL và dịch vụ khác
 - Các biến liên quan đến backup như `BACKUP_HOST_DIR`, `BACKUP_RETENTION_DAYS`, `BACKUP_INCLUDE_MINIO`
 
-## Triển khai ra Internet (tùy chọn)
+## Triển khai ra Internet
 
 Hệ thống tích hợp **Cloudflare Tunnel** (service `cloudflared`) để expose Kiosk + Admin ra Internet **không cần mở port public**, SSL miễn phí tự động.
 
@@ -298,7 +297,7 @@ Trên Windows, bạn có thể xóa hẳn thư mục backup hoặc xóa toàn b�
 Remove-Item -Recurse -Force .\backups\*
 ```
 
-### Backup lên Google Drive (tùy chọn)
+### Backup lên Google Drive
 
 Nếu muốn sao lưu ngoài máy, có thể upload tự động file `facerecog_backup_*.tar.gz` lên Google Drive sau mỗi lần backup local.
 
@@ -308,10 +307,6 @@ Nếu muốn sao lưu ngoài máy, có thể upload tự động file `facerecog
 4. Cấu hình `.env`:
    - `GOOGLE_DRIVE_ENABLED=true`
    - `GOOGLE_DRIVE_FOLDER_ID=...`
-
-Hướng dẫn chi tiết: [docs/BACKUP_GOOGLE_DRIVE.md](docs/BACKUP_GOOGLE_DRIVE.md)
-
-> Khuyến nghị: vẫn giữ backup local trong `backups/`; Google Drive chỉ nên dùng làm bản sao off-site.
 
 ## Dừng hệ thống
 
