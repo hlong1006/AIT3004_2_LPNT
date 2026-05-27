@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const DAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
@@ -11,14 +11,25 @@ import CameraStream from "./components/CameraStream";
 import RecognitionResult from "./components/RecognitionResult";
 import AccessLog from "./components/AccessLog";
 
+// Statuses that represent a "final" result (not pending) — trigger auto-reset
+const FINAL_STATUSES = new Set(['success', 'new_checkin', 'already_checked_in', 'already_checked_out', 'no_checkin_yet', 'employee_inactive']);
+
 export default function App() {
   const [latestResult, setLatestResult] = useState(null);
   const [logs, setLogs] = useState([]);
   const [now, setNow] = useState(() => new Date());
+  const [action, setAction] = useState('check_in');
+  const actionResetTimerRef = useRef(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
+  }, []);
+
+  // Cancel auto-reset when user manually changes action
+  const handleSetAction = useCallback((newAction) => {
+    clearTimeout(actionResetTimerRef.current);
+    setAction(newAction);
   }, []);
 
   const handleRecognition = useCallback((payload) => {
@@ -35,23 +46,35 @@ export default function App() {
       setLatestResult({ unknown: true });
       return;
     }
+
     const knownFace = payload.faces?.find((face) => face.name && face.name !== "Unknown");
     if (knownFace) {
+      const checkinStatus = payload.checkin_status || 'new_checkin';
       const event = {
         id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
         name: knownFace.name,
         confidence: Number(knownFace.confidence || 0),
         timestamp: payload.timestamp || new Date().toISOString(),
-        status: payload.checkin_status || 'new_checkin',
+        status: checkinStatus,
+        action: payload.action || action,
+        checkin_message: payload.checkin_message || null,
+        checkin_time: payload.checkin_time || null,
       };
       setLatestResult(event);
-      if (event.status === 'new_checkin') {
+
+      if (checkinStatus === 'success' || checkinStatus === 'new_checkin') {
         setLogs((previous) => [event, ...previous].slice(0, 20));
+      }
+
+      // Auto-clear notification after 4 s on any final status
+      if (FINAL_STATUSES.has(checkinStatus)) {
+        clearTimeout(actionResetTimerRef.current);
+        actionResetTimerRef.current = setTimeout(() => setLatestResult(null), 4000);
       }
     } else if (payload.faces?.some((f) => f.name === "Unknown")) {
       setLatestResult({ unknown: true });
     }
-  }, []);
+  }, [action]);
 
   const handleFaceStatusChange = useCallback((status) => {
     if (status !== 'ok') setLatestResult(null);
@@ -67,7 +90,28 @@ export default function App() {
             <div className="clock-date">{getDateStr(now)}</div>
           </div>
         </div>
-        <CameraStream fps={5} onRecognition={handleRecognition} onFaceStatusChange={handleFaceStatusChange} />
+        <CameraStream
+          fps={5}
+          action={action}
+          onRecognition={handleRecognition}
+          onFaceStatusChange={handleFaceStatusChange}
+          headerSlot={
+            <div className="action-toggle-wrap">
+              <button
+                onClick={() => handleSetAction('check_in')}
+                className={`action-btn${action === 'check_in' ? ' action-btn--active' : ''}`}
+              >
+                Check-in
+              </button>
+              <button
+                onClick={() => handleSetAction('check_out')}
+                className={`action-btn${action === 'check_out' ? ' action-btn--active' : ''}`}
+              >
+                Check-out
+              </button>
+            </div>
+          }
+        />
         <RecognitionResult result={latestResult} />
       </section>
       <aside className="log-section">

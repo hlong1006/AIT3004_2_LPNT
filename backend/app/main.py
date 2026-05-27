@@ -101,6 +101,28 @@ async def lifespan(app: FastAPI):
             print("[Startup] Created default super admin: admin/admin123", flush=True)
     except Exception as e:
         print(f"[Startup] Auto-seed admin failed: {e}", flush=True)
+
+    from sqlalchemy import text as _sql_text
+    try:
+        with engine.connect() as _conn:
+            _conn.execute(_sql_text("""
+                DO $$ BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_name='access_logs' AND column_name='action'
+                    ) THEN
+                        ALTER TABLE access_logs ADD COLUMN action VARCHAR(20)
+                            NOT NULL DEFAULT 'check_in';
+                        CREATE INDEX IF NOT EXISTS ix_access_logs_action_date
+                            ON access_logs(action, created_at);
+                    END IF;
+                END $$;
+            """))
+            _conn.commit()
+        print("[Startup] Migration access_logs.action: OK")
+    except Exception as _me:
+        print(f"[Startup] Migration access_logs.action failed: {_me}")
+
     print("[Startup] PostgreSQL")
 
     from app.db.qdrant import init_collection

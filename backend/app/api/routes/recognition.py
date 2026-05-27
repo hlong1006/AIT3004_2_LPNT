@@ -19,6 +19,7 @@ _session_results: dict[int, deque] = {}
 async def recognize_stream(
     websocket: WebSocket,
     camera_id: str = "default",
+    action: str    = "check_in",
     db: Session    = Depends(get_db)
 ):
     """
@@ -30,7 +31,9 @@ async def recognize_stream(
     await websocket.accept()
     session_id = id(websocket)
     _session_results[session_id] = deque(maxlen=_CONSENSUS_N)
-    print(f"[WS] Camera {camera_id} kết nối", flush=True)
+    if action not in ("check_in", "check_out"):
+        action = "check_in"
+    print(f"[WS] Camera {camera_id} kết nối (action={action})", flush=True)
 
     try:
         while True:
@@ -62,6 +65,8 @@ async def recognize_stream(
             checkin_status = None
             consensus_matched = False
             pending_count = 0
+            _commit_message = None
+            _commit_time = None
             buf = _session_results[session_id]
 
             if not result.success and not result.is_live and result.bbox:
@@ -81,15 +86,18 @@ async def recognize_stream(
                             # Known employee consensus — commit log
                             buf.clear()
                             consensus_matched = True
-                            checkin_status = log_service.save_log(
+                            _commit = recognition_service.commit_log(
                                 db=db,
                                 person_id=result.person_id,
-                                recognized=True,
+                                action=action,
                                 confidence=result.confidence,
                                 image_bytes=frame_bytes,
                                 camera_id=camera_id,
-                                access_granted=result.access_granted
+                                access_granted=result.access_granted,
                             )
+                            checkin_status = _commit.get("status") if _commit else None
+                            _commit_message = _commit.get("message") if _commit else None
+                            _commit_time = _commit.get("time") if _commit else None
                         else:
                             # N consecutive unknowns — confirmed unknown
                             buf.clear()
@@ -117,7 +125,10 @@ async def recognize_stream(
                     "score_2d": result.score_2d,
                     "score_3d": result.score_3d,
                     "status": result.message,
+                    "action": action,
                     "checkin_status": checkin_status,
+                    "checkin_message": _commit_message,
+                    "checkin_time": _commit_time.isoformat() if _commit_time else None,
                     "pending_count": pending_count,
                     "timestamp": None,
                     "faces": [

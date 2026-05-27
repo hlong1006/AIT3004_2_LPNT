@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     landmark_d_max: float     = 5.0
     liveness_score_min: float = 0.6
 
+    # ── Attendance thresholds ──
+    late_threshold_hour: int = 9
+    late_threshold_minute: int = 0
+    absent_cutoff_hour: int = 17
+    absent_cutoff_minute: int = 0
+
     # ── JWT ──
     jwt_secret: str         = "your-secret-key-here"
     jwt_algorithm: str      = "HS256"

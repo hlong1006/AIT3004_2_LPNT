@@ -43,9 +43,9 @@ function App() {
             <LayoutDashboard size={16} />
             <span>Dashboard</span>
           </NavLink>
-          <NavLink to="/users" className={navClass} title="Danh sách nhân viên">
+          <NavLink to="/users" className={navClass} title="Quản lý nhân sự">
             <UsersIcon size={16} />
-            <span>Danh Sách</span>
+            <span>Quản Lý Nhân Sự</span>
           </NavLink>
           <NavLink to="/enrollment" className={navClass} title="Đăng ký nhân viên mới">
             <Plus size={16} />

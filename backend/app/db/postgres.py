@@ -53,6 +53,7 @@ class AccessLog(Base):
     recognized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     snapshot_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    action: Mapped[str] = mapped_column(String(20), nullable=False, default='check_in', index=True)
     camera_id: Mapped[str] = mapped_column(String(64), default="default", nullable=False)
     access_granted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False, index=True)

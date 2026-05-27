@@ -41,14 +41,13 @@ const MIN_FACE_H = 0.45;
 const MAX_FACE_H = 0.72;
 const OVAL = { cx: 0.5, cy: 0.5, rx: 0.15, ry: 0.36 };
 
-function buildWsUrl() {
+function buildWsUrl(action = 'check_in') {
   const override = import.meta.env.VITE_WS_RECOGNITION_URL;
-  if (override) return override;
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${window.location.host}/ws/recognize`;
+  const base = override || `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/recognize`;
+  return `${base}?action=${action}`;
 }
 
-export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChange }) {
+export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChange, action = 'check_in', headerSlot }) {
   const videoRef         = useRef(null);
   const overlayCanvasRef = useRef(null);
   const captureCanvasRef = useRef(document.createElement("canvas"));
@@ -61,31 +60,14 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
   const faceStatusRef       = useRef(null);
   const eyesClosedStartRef  = useRef(null);
   const cooldownUntilRef    = useRef(0);
+  const localStreamRef   = useRef(null);
 
   const [status, setStatus]         = useState("Đang khởi động camera...");
   const [faceStatus, setFaceStatus] = useState(null);
-  const wsUrl = useMemo(() => buildWsUrl(), []);
+  const wsUrl = useMemo(() => buildWsUrl(action), [action]);
 
-  // ── Effect 1: Camera + WebSocket ──
+  // ── Effect 1: Camera init (once) + WebSocket (reconnects when wsUrl changes) ──
   useEffect(() => {
-    let localStream;
-
-    const init = async () => {
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 1280, height: 720, facingMode: "user" },
-          audio: false,
-        });
-        if (!videoRef.current) return;
-        videoRef.current.srcObject = localStream;
-        await videoRef.current.play();
-        setStatus("Camera đã kết nối");
-        connectSocket();
-      } catch {
-        setStatus("Không thể truy cập webcam");
-      }
-    };
-
     const connectSocket = () => {
       const socket = new WebSocket(wsUrl);
       socketRef.current = socket;
@@ -109,14 +91,42 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
       timerRef.current = window.setInterval(sendCurrentFrame, FRAME_INTERVAL_MS);
     };
 
+    const init = async () => {
+      try {
+        // Camera init only once — reuse existing stream on WS reconnect
+        if (!localStreamRef.current) {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 1280, height: 720, facingMode: "user" },
+            audio: false,
+          });
+          localStreamRef.current = stream;
+          if (!videoRef.current) return;
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+          setStatus("Camera đã kết nối");
+        }
+        connectSocket();
+      } catch {
+        setStatus("Không thể truy cập webcam");
+      }
+    };
+
     init();
 
     return () => {
       stopCaptureLoop();
       socketRef.current?.close();
-      localStream?.getTracks().forEach((t) => t.stop());
+      // Camera stream persists across WS reconnects — cleaned up on unmount below
     };
   }, [fps, onRecognition, wsUrl]);
+
+  // ── Camera cleanup on component unmount ──
+  useEffect(() => {
+    return () => {
+      localStreamRef.current?.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
+    };
+  }, []);
 
   // ── Effect 2: Load MediaPipe FaceLandmarker + HandLandmarker ──
   useEffect(() => {
@@ -294,7 +304,7 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
       } else if (checkinStatus === 'pending') {
         color = '#f59e0b';
         label = 'Đang xác nhận...';
-      } else if (checkinStatus === 'new_checkin' || checkinStatus === 'already_checked_in') {
+      } else if (checkinStatus === 'success' || checkinStatus === 'new_checkin' || checkinStatus === 'already_checked_in' || checkinStatus === 'already_checked_out') {
         color = '#10b981';
         label = `${face.name} (${((face.confidence || 0) * 100).toFixed(1)}%)`;
       } else if (checkinStatus === 'unknown') {
@@ -353,7 +363,10 @@ export default function CameraStream({ fps = 5, onRecognition, onFaceStatusChang
 
   return (
     <>
-      <div className={`status-badge ${badgeClass}`}>{status}</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {headerSlot}
+        <div className={`status-badge ${badgeClass}`}>{status}</div>
+      </div>
       <div className="video-stage" style={{ transform: 'scaleX(-1)' }}>
         <video ref={videoRef} className="video-layer" muted playsInline />
         <canvas ref={overlayCanvasRef} className="overlay-layer" />

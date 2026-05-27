@@ -344,6 +344,64 @@ body {
   color: var(--text-dim);
 }
 
+/* ── Segmented Action Control ── */
+.action-toggle-wrap {
+  display: inline-flex;
+  padding: 2px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.action-btn {
+  padding: 4px 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+  background: transparent;
+  color: #64748b;
+}
+
+.action-btn:hover {
+  color: #334155;
+}
+
+.action-btn--active {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+/* ── Result: Check-out success ── */
+.recognition-checkout-success {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.recognition-checkout-success .result-label {
+  color: #b45309;
+}
+
+.recognition-checkout-success .result-name {
+  color: #d97706;
+}
+
+/* ── Result: Already checked out / No check-in ── */
+.recognition-already-out {
+  background: rgba(245, 158, 11, 0.06);
+  border-color: rgba(245, 158, 11, 0.30);
+}
+
+.recognition-no-checkin {
+  background: rgba(239, 68, 68, 0.06);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--danger);
+}
+
 @media (max-width: 1024px) {
   .app-layout { grid-template-columns: 1fr; }
 }

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
+from datetime import date, datetime, time as dtime
 from app.db.postgres import get_db, Employee, AccessLog, Admin, AdminAuditLog
 from app.api.routes.auth import get_current_admin, require_super_admin
 from app.config import settings
@@ -267,6 +268,7 @@ def get_logs(
             "confidence":     l.confidence,
             "camera_id":      l.camera_id,
             "access_granted": l.access_granted,
+            "action":         getattr(l, 'action', 'check_in'),
             "snapshot_key":   l.snapshot_key,
             "created_at":     str(l.created_at),
             "is_active":      emp_status.get(str(l.person_id)) if l.person_id else None,
@@ -584,3 +586,97 @@ def get_activity_logs(
             for r in rows
         ],
     }
+
+
+# ── Helper: build employee status rows for a given date ──
+def _build_employee_status_rows(db: Session, target_date: date) -> list[dict]:
+    from sqlalchemy import func, cast, Date as SADate
+
+    now = datetime.now()
+    is_today = (target_date == date.today())
+    late_h = settings.late_threshold_hour
+    late_m = settings.late_threshold_minute
+    absent_h = settings.absent_cutoff_hour
+    absent_m = settings.absent_cutoff_minute
+
+    employees = db.query(Employee).filter(Employee.is_active == True).all()
+    result = []
+    for emp in employees:
+        ci = (
+            db.query(AccessLog)
+            .filter(
+                AccessLog.person_id == emp.id,
+                AccessLog.action == 'check_in',
+                func.cast(AccessLog.created_at, SADate) == target_date,
+            )
+            .order_by(AccessLog.created_at.asc())
+            .first()
+        )
+        co = (
+            db.query(AccessLog)
+            .filter(
+                AccessLog.person_id == emp.id,
+                AccessLog.action == 'check_out',
+                func.cast(AccessLog.created_at, SADate) == target_date,
+            )
+            .order_by(AccessLog.created_at.desc())
+            .first()
+        )
+
+        if ci:
+            late_cutoff = datetime.combine(target_date, dtime(late_h, late_m))
+            if ci.created_at <= late_cutoff:
+                status = "on_time"
+            else:
+                minutes_late = int((ci.created_at - late_cutoff).total_seconds() / 60)
+                status = f"late:{minutes_late}"
+        else:
+            absent_cutoff = datetime.combine(target_date, dtime(absent_h, absent_m))
+            if is_today and now < absent_cutoff:
+                status = "pending"
+            else:
+                status = "absent"
+
+        work_minutes = None
+        if ci and co:
+            work_minutes = int((co.created_at - ci.created_at).total_seconds() / 60)
+
+        result.append({
+            "id": str(emp.id),
+            "employee_code": emp.code,
+            "name": emp.name,
+            "department": emp.department,
+            "check_in_time": ci.created_at.isoformat() if ci else None,
+            "check_out_time": co.created_at.isoformat() if co else None,
+            "work_minutes": work_minutes,
+            "status": status,
+        })
+    return result
+
+
+@router.get("/employees/with-status")
+def list_employees_with_status(
+    target_date: Optional[date] = None,
+    db: Session = Depends(get_db),
+    _ = Depends(get_current_admin),
+):
+    td = target_date or date.today()
+    return _build_employee_status_rows(db, td)
+
+
+@router.get("/stats/late-today")
+def get_late_today(
+    db: Session = Depends(get_db),
+    _ = Depends(get_current_admin),
+):
+    rows = _build_employee_status_rows(db, date.today())
+    return [r for r in rows if r["status"].startswith("late:")]
+
+
+@router.get("/stats/absent-today")
+def get_absent_today(
+    db: Session = Depends(get_db),
+    _ = Depends(get_current_admin),
+):
+    rows = _build_employee_status_rows(db, date.today())
+    return [r for r in rows if r["status"] == "absent"]

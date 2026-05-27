@@ -3,36 +3,66 @@ import { Clock } from 'lucide-react';
 import { api, authHeaders } from '../api';
 import PageHeader from '../ui/PageHeader';
 
-function StatusBadge({ isActive, recognized }) {
-  if (!recognized) return null;
-  return (isActive === true) ? (
-    <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'rgba(16,185,129,0.12)', color: '#059669', whiteSpace: 'nowrap' }}>
+const BADGE = {
+  base: {
+    fontSize: 11,
+    fontWeight: 700,
+    padding: '2px 8px',
+    borderRadius: 4,
+    whiteSpace: 'nowrap',
+    display: 'inline-block',
+  },
+};
+
+function ActionBadge({ action }) {
+  if (action === 'check_in') {
+    return (
+      <span style={{ ...BADGE.base, background: 'rgba(6,182,212,0.13)', color: '#0e7490' }}>
+        Check-in
+      </span>
+    );
+  }
+  if (action === 'check_out') {
+    return (
+      <span style={{ ...BADGE.base, background: 'rgba(245,158,11,0.13)', color: '#b45309' }}>
+        Check-out
+      </span>
+    );
+  }
+  return null;
+}
+
+function EmployeeStatusBadge({ isActive }) {
+  return isActive === true ? (
+    <span style={{ ...BADGE.base, background: 'rgba(16,185,129,0.12)', color: '#059669' }}>
       Đang làm việc
     </span>
   ) : (
-    <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 4, background: 'var(--bg-dim,#f1f5f9)', color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+    <span style={{ ...BADGE.base, background: 'var(--bg-dim,#f1f5f9)', color: 'var(--text-dim)' }}>
       Đã nghỉ việc
     </span>
   );
 }
 
 const AccessLogs = () => {
-  const [logs, setLogs] = useState([]);
+  const [logs, setLogs]       = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Draft — bound to inputs while user is editing
+  // Draft filters (bound to inputs while user is editing)
   const [draftFromDate, setDraftFromDate] = useState('');
   const [draftToDate, setDraftToDate]     = useState('');
   const [draftSearch, setDraftSearch]     = useState('');
+  const [draftAction, setDraftAction]     = useState('all');
 
-  // Applied — used for table filtering, only updated on "Lọc"
+  // Applied filters (only updated on "Lọc")
   const [appliedFromDate, setAppliedFromDate] = useState('');
   const [appliedToDate, setAppliedToDate]     = useState('');
   const [appliedSearch, setAppliedSearch]     = useState('');
+  const [appliedAction, setAppliedAction]     = useState('all');
 
   const fetchLogs = async () => {
     try {
-      const response = await api.get('/api/admin/logs?limit=100', {
+      const response = await api.get('/api/admin/logs?limit=200', {
         headers: authHeaders(),
       });
       setLogs(response.data);
@@ -43,9 +73,7 @@ const AccessLogs = () => {
     }
   };
 
-  useEffect(() => {
-    fetchLogs();
-  }, []);
+  useEffect(() => { fetchLogs(); }, []);
 
   const filteredLogs = useMemo(() => {
     return logs.filter((log) => {
@@ -56,67 +84,76 @@ const AccessLogs = () => {
         from.setHours(0, 0, 0, 0);
         if (createdAt < from) return false;
       }
-
       if (appliedToDate) {
         const to = new Date(appliedToDate);
         to.setHours(23, 59, 59, 999);
         if (createdAt > to) return false;
       }
-
       if (appliedSearch.trim()) {
         const q = appliedSearch.trim().toLowerCase();
         const name = (log.employee_name || '').toLowerCase();
         const code = (log.employee_code || '').toLowerCase();
         if (!name.includes(q) && !code.includes(q)) return false;
       }
+      if (appliedAction !== 'all') {
+        const logAction = log.action || 'check_in';
+        if (logAction !== appliedAction) return false;
+      }
 
       return true;
     });
-  }, [logs, appliedFromDate, appliedToDate, appliedSearch]);
+  }, [logs, appliedFromDate, appliedToDate, appliedSearch, appliedAction]);
 
   const handleApplyFilter = () => {
     setAppliedFromDate(draftFromDate);
     setAppliedToDate(draftToDate);
     setAppliedSearch(draftSearch);
+    setAppliedAction(draftAction);
     fetchLogs();
   };
 
   const handleReset = () => {
-    setDraftFromDate(''); setAppliedFromDate('');
-    setDraftToDate('');   setAppliedToDate('');
-    setDraftSearch('');   setAppliedSearch('');
+    setDraftFromDate('');   setAppliedFromDate('');
+    setDraftToDate('');     setAppliedToDate('');
+    setDraftSearch('');     setAppliedSearch('');
+    setDraftAction('all'); setAppliedAction('all');
   };
 
   const hasPendingChanges =
     draftFromDate !== appliedFromDate ||
     draftToDate   !== appliedToDate   ||
-    draftSearch   !== appliedSearch;
+    draftSearch   !== appliedSearch   ||
+    draftAction   !== appliedAction;
 
-  if (loading) return <div className="page"><p style={{ color: 'var(--text-dim)' }}>Đang tải lịch sử ra vào...</p></div>;
+  if (loading) {
+    return (
+      <div className="page">
+        <p style={{ color: 'var(--text-dim)' }}>Đang tải lịch sử ra vào...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="page">
-      <PageHeader icon={Clock} title="Lịch Sử Ra Vào" subtitle={`${filteredLogs.length} / ${logs.length} bản ghi`} />
+      <PageHeader
+        icon={Clock}
+        title="Lịch Sử Ra Vào"
+        subtitle={`${filteredLogs.length} / ${logs.length} bản ghi`}
+      />
 
+      {/* ── Filter bar ── */}
       <div className="card" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginBottom: 16 }}>
+        {/* Date range */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Từ ngày</label>
-          <input
-            className="input"
-            type="date"
-            value={draftFromDate}
-            onChange={(e) => setDraftFromDate(e.target.value)}
-          />
+          <input className="input" type="date" value={draftFromDate} onChange={(e) => setDraftFromDate(e.target.value)} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Đến ngày</label>
-          <input
-            className="input"
-            type="date"
-            value={draftToDate}
-            onChange={(e) => setDraftToDate(e.target.value)}
-          />
+          <input className="input" type="date" value={draftToDate} onChange={(e) => setDraftToDate(e.target.value)} />
         </div>
+
+        {/* Name/code search */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 180 }}>
           <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Tìm nhân viên</label>
           <input
@@ -128,6 +165,23 @@ const AccessLogs = () => {
             onKeyDown={(e) => { if (e.key === 'Enter') handleApplyFilter(); }}
           />
         </div>
+
+        {/* Action filter */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Loại hành động</label>
+          <select
+            className="input"
+            style={{ cursor: 'pointer' }}
+            value={draftAction}
+            onChange={(e) => setDraftAction(e.target.value)}
+          >
+            <option value="all">Tất cả</option>
+            <option value="check_in">Check-in</option>
+            <option value="check_out">Check-out</option>
+          </select>
+        </div>
+
+        {/* Buttons */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignSelf: 'flex-end' }}>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn btn-primary" onClick={handleApplyFilter}>Lọc</button>
@@ -141,16 +195,17 @@ const AccessLogs = () => {
         </div>
       </div>
 
-      <div className="table-wrap">
+      {/* ── Table ── */}
+      <div className="table-wrap" style={{ overflowX: 'auto' }}>
         <table className="table">
           <thead>
             <tr>
               <th>Thời gian</th>
               <th>Nhân Viên</th>
-              <th>Trạng thái</th>
+              <th>Trạng thái NV</th>
               <th>Nhận diện</th>
               <th>Độ tin cậy</th>
-              <th>Check-in</th>
+              <th>Hành động</th>
             </tr>
           </thead>
           <tbody>
@@ -163,14 +218,28 @@ const AccessLogs = () => {
             ) : (
               filteredLogs.map((log) => (
                 <tr key={log.id}>
-                  <td>{new Date(log.created_at).toLocaleString('vi-VN')}</td>
+                  <td style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                    {new Date(log.created_at).toLocaleString('vi-VN')}
+                  </td>
                   <td style={{ fontWeight: 500 }}>
                     {log.recognized ? `${log.employee_code} — ${log.employee_name}` : '—'}
                   </td>
-                  <td><StatusBadge isActive={log.is_active} recognized={log.recognized} /></td>
-                  <td>{log.recognized ? 'Có' : 'Không'}</td>
-                  <td>{(Number(log.confidence) * 100).toFixed(1)}%</td>
-                  <td className="center">{log.access_granted ? '✅' : '❌'}</td>
+                  <td>
+                    {log.recognized && <EmployeeStatusBadge isActive={log.is_active} />}
+                  </td>
+                  <td>
+                    {log.recognized && (
+                      <span style={{ ...BADGE.base, background: 'rgba(16,185,129,0.12)', color: '#059669' }}>
+                        Thành công
+                      </span>
+                    )}
+                  </td>
+                  <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {(Number(log.confidence) * 100).toFixed(1)}%
+                  </td>
+                  <td>
+                    <ActionBadge action={log.action || 'check_in'} />
+                  </td>
                 </tr>
               ))
             )}

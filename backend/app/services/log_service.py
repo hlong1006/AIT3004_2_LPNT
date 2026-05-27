@@ -17,12 +17,13 @@ class LogService:
         confidence: float,
         image_bytes: bytes,
         camera_id: str = "default",
-        access_granted: bool = False
+        access_granted: bool = False,
+        action: str = 'check_in',
     ) -> str | None:
         """
         Ghi access log với chống spam:
         - Bỏ qua nếu không nhận diện được (recognized=False)
-        - Bỏ qua nếu nhân viên đã có log hôm nay
+        - Bỏ qua nếu nhân viên đã có log cùng action hôm nay
         - Trả về: 'new_checkin' | 'already_checked_in' | None
         """
         if not recognized or not person_id:
@@ -31,11 +32,12 @@ class LogService:
         try:
             today = date.today()
 
-            # ── Kiểm tra đã điểm danh hôm nay chưa ──
+            # ── Kiểm tra đã có log cùng action hôm nay chưa ──
             existing = (
                 db.query(AccessLog)
                 .filter(
                     AccessLog.person_id == person_id,
+                    AccessLog.action == action,
                     func.cast(AccessLog.created_at, SADate) == today,
                 )
                 .first()
@@ -64,6 +66,7 @@ class LogService:
                 person_id=person_id,
                 employee_code=employee_code,
                 employee_name=employee_name,
+                action=action,
                 recognized=True,
                 confidence=confidence,
                 snapshot_key=snapshot_key,

@@ -132,4 +132,103 @@ class RecognitionService:
             raise
 
 
+    def commit_log(
+        self,
+        db,
+        person_id: str,
+        action: str = 'check_in',
+        confidence: float = 0.0,
+        image_bytes: Optional[bytes] = None,
+        camera_id: str = "default",
+        access_granted: bool = False,
+    ) -> dict:
+        from datetime import date, datetime as _dt
+        from sqlalchemy import func, cast
+        from sqlalchemy import Date as SADate
+        from app.db.postgres import AccessLog, Employee
+
+        today = date.today()
+
+        existing_in = db.query(AccessLog).filter(
+            AccessLog.person_id == person_id,
+            AccessLog.action == 'check_in',
+            func.cast(AccessLog.created_at, SADate) == today,
+        ).first()
+
+        existing_out = db.query(AccessLog).filter(
+            AccessLog.person_id == person_id,
+            AccessLog.action == 'check_out',
+            func.cast(AccessLog.created_at, SADate) == today,
+        ).first()
+
+        if action == 'check_in':
+            if existing_in:
+                return {
+                    "status": "already_checked_in",
+                    "first_time": existing_in.created_at,
+                    "message": f"Bạn đã check-in lúc {existing_in.created_at.strftime('%H:%M')}",
+                }
+        elif action == 'check_out':
+            if not existing_in:
+                return {
+                    "status": "no_checkin_yet",
+                    "message": "Bạn chưa check-in hôm nay. Vui lòng check-in trước.",
+                }
+            if existing_out:
+                return {
+                    "status": "already_checked_out",
+                    "first_time": existing_out.created_at,
+                    "message": f"Bạn đã check-out lúc {existing_out.created_at.strftime('%H:%M')}",
+                }
+        else:
+            return {"status": "invalid_action"}
+
+        snapshot_key = None
+        if image_bytes:
+            from app.db.minio import upload_image
+            import uuid as _uuid
+            try:
+                snapshot_key = upload_image(
+                    image_bytes=image_bytes,
+                    folder="snapshots",
+                    filename=f"{_uuid.uuid4()}.jpg",
+                )
+            except Exception as _snap_e:
+                print(f"[commit_log] Snapshot upload failed: {_snap_e}")
+
+        emp = db.query(Employee).filter(Employee.id == person_id).first()
+        if emp and not emp.is_active:
+            return {"status": "employee_inactive"}
+
+        now = _dt.now()
+        new_log = AccessLog(
+            person_id=person_id,
+            employee_code=emp.code if emp else None,
+            employee_name=emp.name if emp else None,
+            action=action,
+            recognized=True,
+            confidence=confidence,
+            snapshot_key=snapshot_key,
+            camera_id=camera_id,
+            access_granted=access_granted,
+            created_at=now,
+        )
+        try:
+            db.add(new_log)
+            db.commit()
+            db.refresh(new_log)
+        except Exception as _db_e:
+            db.rollback()
+            print(f"[commit_log] DB write failed: {_db_e}")
+            return {"status": "db_error", "message": str(_db_e)}
+
+        return {
+            "status": "success",
+            "action": action,
+            "log_id": new_log.id,
+            "time": new_log.created_at,
+            "message": "Check-in thành công" if action == 'check_in' else "Check-out thành công",
+        }
+
+
 recognition_service = RecognitionService()

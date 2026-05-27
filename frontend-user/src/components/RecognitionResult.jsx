@@ -80,28 +80,88 @@ export default function RecognitionResult({ result }) {
     );
   }
 
-  const isAlreadyIn = displayResult.status === 'already_checked_in';
+  const { status, action, name, confidence, checkin_message, checkin_time, timestamp } = displayResult;
 
-  if (isAlreadyIn) {
+  // Check-out success
+  if (status === 'success' && action === 'check_out') {
+    const timeStr = checkin_time ? formatTimeShort(checkin_time) : formatTimeShort(timestamp);
     return (
-      <div className={`recognition-card recognition-checkedin ${animClass}`}>
-        <div className="result-label" style={{ color: '#0ea5e9', opacity: 1 }}>Đã điểm danh hôm nay</div>
-        <div className="result-name" style={{ color: '#0369a1' }}>
-          Xin chào, {capitalizeName(displayResult.name)}!
-        </div>
+      <div className={`recognition-card recognition-checkout-success ${animClass}`}>
+        <div className="result-label">Check-out thành công</div>
+        <div className="result-name">{capitalizeName(name || '')}!</div>
         <div className="result-meta">
-          <span>Bạn đã điểm danh hôm nay rồi</span>
+          <span>Đã check-out lúc {timeStr} • Độ tin cậy: {(confidence * 100).toFixed(1)}%</span>
         </div>
       </div>
     );
   }
 
+  // Check-in success (also handles legacy 'new_checkin')
+  if (status === 'success' || status === 'new_checkin') {
+    const timeStr = checkin_time ? formatTimeShort(checkin_time) : formatTimeShort(timestamp);
+    return (
+      <div className={`recognition-card recognition-success ${animClass}`}>
+        <div className="result-label">Nhận diện thành công</div>
+        <div className="result-name">Xin chào, {capitalizeName(name || '')}!</div>
+        <div className="result-meta">
+          <span>Đã check-in lúc {timeStr} • Độ tin cậy: {(confidence * 100).toFixed(1)}%</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Already checked in today
+  if (status === 'already_checked_in') {
+    return (
+      <div className={`recognition-card recognition-checkedin ${animClass}`}>
+        <div className="result-label" style={{ color: '#0ea5e9', opacity: 1 }}>Đã điểm danh hôm nay</div>
+        <div className="result-name" style={{ color: '#0369a1' }}>
+          Xin chào, {capitalizeName(name || '')}!
+        </div>
+        <div className="result-meta">
+          <span>{checkin_message || 'Bạn đã check-in hôm nay rồi'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Already checked out today — same blue/info style as already_checked_in
+  if (status === 'already_checked_out') {
+    return (
+      <div className={`recognition-card recognition-checkedin ${animClass}`}>
+        <div className="result-label" style={{ color: '#0ea5e9', opacity: 1 }}>Đã check-out hôm nay</div>
+        <div className="result-name" style={{ color: '#0369a1' }}>
+          {capitalizeName(name || '')}
+        </div>
+        <div className="result-meta">
+          <span>{checkin_message || 'Bạn đã check-out hôm nay rồi'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // No check-in yet (trying to check-out without check-in)
+  if (status === 'no_checkin_yet') {
+    return (
+      <div className={`recognition-card recognition-no-checkin ${animClass}`}>
+        <div className="result-label" style={{ color: '#b91c1c' }}>Chưa check-in</div>
+        <div style={{ fontWeight: 600, marginTop: 4 }}>{capitalizeName(name || '')}</div>
+        <div className="result-meta">
+          <span>{checkin_message || 'Bạn chưa check-in hôm nay. Vui lòng check-in trước.'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Fallback for any other status
   return (
-    <div className={`recognition-card recognition-success ${animClass}`}>
-      <div className="result-label">Nhận diện thành công</div>
-      <div className="result-name">Xin chào, {capitalizeName(displayResult.name)}!</div>
+    <div className={`recognition-card recognition-checkedin ${animClass}`}>
+      <div className="result-label" style={{ color: '#0ea5e9', opacity: 1 }}>Đã điểm danh hôm nay</div>
+      <div className="result-name" style={{ color: '#0369a1' }}>
+        Xin chào, {capitalizeName(name || '')}!
+      </div>
       <div className="result-meta">
-        <span>✓ Đã điểm danh thành công lúc {formatTimeShort(displayResult.timestamp)} • Độ tin cậy: {(displayResult.confidence * 100).toFixed(1)}%</span>
+        <span>{checkin_message || 'Bạn đã điểm danh hôm nay rồi'}</span>
       </div>
     </div>
   );
