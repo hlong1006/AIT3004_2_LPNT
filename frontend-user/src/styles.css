@@ -130,7 +130,9 @@ body {
 /* ── Video Stage ── */
 .video-stage {
   position: relative;
-  width: 100%;
+  width: min(100%, calc(65vh * 16 / 9));
+  max-height: 65vh;
+  margin-inline: auto;
   aspect-ratio: 16 / 9;
   border-radius: var(--radius);
   overflow: hidden;
